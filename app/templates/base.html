@@ -830,6 +830,13 @@
 
     /* ── Undo toast ──────────────────────────────────── */
     /* Toasts are ink on paper's opposite: dark, so they read over any page. */
+    .unsent-sets {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+      padding: 8px 16px; margin-bottom: 16px; min-height: 56px;
+      border: 1.5px solid var(--text); border-radius: var(--radius); background: var(--surface);
+    }
+    .unsent-sets[hidden] { display: none; }
+    .unsent-sets p { margin: 0; flex: 1 1 200px; font-size: var(--t-body); }
     .undo-toast {
       position: fixed;
       left: 50%;
@@ -1077,6 +1084,11 @@
 
   <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
   <main class="container">
+    {% if user is defined and user and user.id %}
+    {# Sets logged without signal, waiting on this phone (static/set_queue.js) #}
+    <div id="unsent-sets" class="unsent-sets" hidden></div>
+    <script src="{{ static_url('set_queue.js') }}" data-user="{{ user.id }}"></script>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
   <script>
@@ -1446,6 +1458,63 @@
       });
       return { dismiss: hide };
     };
+
+    // ── Sets waiting on this phone (static/set_queue.js) ────────────
+    // Shown on every page while sets can't be sent, with the way back to their
+    // session, and when the server refused one (its session was deleted).
+    (function() {
+      var box = document.getElementById('unsent-sets');
+      if (!box || !window.SetQueue) return;
+      // In a session it sits under the exercise box: appearing above it would
+      // push the log button out from under the thumb.
+      var card = document.getElementById('ex-card');
+      if (card) { card.after(box); box.style.margin = '16px 0'; }
+      function row(text, action) {
+        var p = document.createElement('p');
+        p.textContent = text;
+        box.appendChild(p);
+        if (action) box.appendChild(action);
+      }
+      function link(href, text) {
+        var a = document.createElement('a');
+        a.href = href; a.className = 'btn btn-ghost'; a.textContent = text;
+        return a;
+      }
+      function plural(n) { return n + (n === 1 ? ' set' : ' sets'); }
+      function draw() {
+        var waiting = SetQueue.waiting(), refused = SetQueue.rejected(), why = SetQueue.stalled();
+        box.textContent = '';
+        if (waiting.length && why) {
+          var here = '/workouts/' + waiting[0].workout_id, n = waiting.length;
+          if (why === 'signed-out') {
+            row(plural(n) + ' saved on this phone. Sign in to upload ' + (n === 1 ? 'it.' : 'them.'),
+                link('/login?next=' + encodeURIComponent(here), 'Sign in'));
+          } else {
+            row(plural(n) + ' saved on this phone. ' + (n === 1 ? 'It uploads' : 'They upload') + ' when you have signal.',
+                location.pathname === here ? null : link(here, 'Back to session'));
+          }
+        }
+        if (refused.length) {
+          var b = document.createElement('button');
+          b.type = 'button'; b.className = 'btn btn-ghost'; b.textContent = 'Discard';
+          b.addEventListener('click', function() {
+            window.showConfirm('Discard ' + plural(refused.length) + ' that couldn’t be uploaded?',
+              function() { SetQueue.dropRejected(); }, {confirmLabel: 'Discard'});
+          });
+          row('Couldn’t upload ' + plural(refused.length) + ' ('
+              + refused.map(function(x) { return x.name; }).filter(function(x, i, a) { return a.indexOf(x) === i; }).join(', ')
+              + '): ' + refused[0].rejected + '.', b);
+        }
+        box.hidden = !box.childElementCount;
+      }
+      var wasStalled = false;
+      SetQueue.on(function(type) {
+        draw();
+        if (type === 'stalled' && !wasStalled) { wasStalled = true; if (!box.hidden) window.announce(box.querySelector('p').textContent); }
+        if (type === 'idle' && wasStalled) { wasStalled = false; window.announce('Sets uploaded.'); }
+      });
+      draw();
+    })();
 
     // ── Undo toast for recoverable deletes ──────────────────────────
     // Shows a transient "X deleted · Undo" toast. Undo POSTs /undo/{token}

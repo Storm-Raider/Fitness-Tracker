@@ -301,6 +301,10 @@
   place-items: center;
 }
 .cur-tick svg { width: 20px; height: 20px; stroke: #ffffff; stroke-width: 3; fill: none; }
+/* Not confirmed by the server yet: an outlined tick, filled once it is. */
+.cur-row.is-unsent .cur-tick { background: transparent; border: 1.5px solid var(--text); }
+.cur-row.is-unsent .cur-tick svg { stroke: var(--text); }
+.cur-row.is-unsent .cur-tag { color: var(--muted); }
 .cur-row.is-pr { background: var(--pr-dim); }
 .cur-row.is-pr .cur-val { color: var(--pr); }
 .cur-row.is-pr .cur-tick { background: var(--pr); }
@@ -1501,7 +1505,20 @@ let selectedMuscleGroup = '';
 // ── This session's sets: the one source of truth for the active view ──────
 // Each: {id, exercise_id, exercise_name, reps, weight_kg, added_weight_kg,
 //        duration_seconds, notes, rpe}. Ordered by id (= logging order).
+// client_id: the id this phone gave the set. A set the server hasn't confirmed
+// has that as its id too, plus `unsent` (static/set_queue.js holds it).
 const SESSION_SETS = {{ sets | tojson }};
+if (!IS_FINISHED) SetQueue.forWorkout(WORKOUT_ID).forEach(q => {
+  const i = SESSION_SETS.findIndex(s => s.client_id === q.cid);   // arrived, but its answer got lost
+  if (q.deleted) { if (i >= 0) SESSION_SETS.splice(i, 1); return; }
+  const s = _unsentSet(q);
+  s.waiting = true;
+  if (i >= 0) SESSION_SETS[i] = s; else SESSION_SETS.push(s);
+});
+function _unsentSet(q) {
+  return {...q.body, reps: q.body.duration_seconds != null ? 0 : q.body.reps,
+          id: q.cid, client_id: q.cid, exercise_name: q.name, unsent: true, waiting: false};
+}
 const setVolumes   = {};   // set id -> kg volume (read by the muscle panel)
 const setExercises = {};   // set id -> {id, name}
 let sessionVolume  = 0;
@@ -1657,7 +1674,7 @@ function renderCurrentSets(justId) {
   rows.forEach((s, i) => {
     const id = String(s.id);
     const row = document.createElement('div');
-    row.className = 'cur-row' + (_prSetIds.has(id) ? ' is-pr' : '') + (id === String(justId) ? ' just' : '')
+    row.className = 'cur-row' + (_prSetIds.has(id) ? ' is-pr' : '') + (s.unsent && s.waiting ? ' is-unsent' : '') + (id === String(justId) ? ' just' : '')
       + (s.id === _editingSetId ? ' is-editing' : '');
     row.id = 'cur-' + id;
     row.setAttribute('role', 'listitem');
@@ -1670,6 +1687,8 @@ function renderCurrentSets(justId) {
     const pre = document.createElement('span'); pre.className = 'sr-only'; pre.textContent = 'Set ';
     const n = document.createElement('span'); n.className = 'cur-n'; n.textContent = i + 1;
     const v = document.createElement('span'); v.className = 'cur-val'; v.textContent = _setLabel(s, unit);
+    // Before effort and note: a long line is cut at the end.
+    if (s.unsent && s.waiting) { const tag = document.createElement('span'); tag.className = 'cur-tag'; tag.textContent = 'On phone'; v.appendChild(tag); }
     const sub = [s.rpe ? `${effortLabel(s.rpe)} effort` : '', s.notes || ''].filter(Boolean).join(' · ');
     if (sub) { const r = document.createElement('span'); r.className = 'cur-sub'; r.textContent = sub; v.appendChild(r); }
     if (_prSetIds.has(id)) { const tag = document.createElement('span'); tag.className = 'cur-tag'; tag.textContent = 'Best ever'; v.appendChild(tag); }
@@ -1769,15 +1788,20 @@ async function saveCurEdit(id) {
     : (unit === 'lbs' ? displayW / 2.2046 : displayW);
   const rpe = parseInt(row.querySelector('.cur-edit-rpe')?.value) || null;
   const notes = (row.querySelector('.cur-edit-notes')?.value || '').trim() || null;
-  let resp;
-  try {
-    resp = await fetch(`/workouts/${WORKOUT_ID}/sets/${id}`, {
-      method: 'PATCH',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({reps, weight_kg: weightKg, notes, rpe}),
-    });
-  } catch (e) { showErr(_offlineMsg("the change wasn't saved")); return; }
-  if (!resp.ok) { showErr('Failed to save — try again.'); return; }
+  if (s.unsent && SetQueue.edit(s.client_id, {reps, weight_kg: weightKg, notes, rpe})) {
+    SetQueue.sync();
+  } else {
+    let resp;
+    try {
+      resp = await fetch(`/workouts/${WORKOUT_ID}/sets/${id}`, {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({reps, weight_kg: weightKg, notes, rpe}),
+      });
+    } catch (e) { showErr(_offlineMsg("the change wasn't saved")); return; }
+    if (!resp.ok) { showErr('Failed to save — try again.'); return; }
+    _refreshOfflineCopy();
+  }
   sessionVolume += weightKg * reps - (setVolumes[id] || 0);
   setVolumes[id] = weightKg * reps;
   s.weight_kg = weightKg; s.reps = reps; s.rpe = rpe; s.notes = notes;
@@ -2854,22 +2878,21 @@ async function logSet() {
   try {
     await _logSet(exerciseName, exerciseId);
   } catch (e) {
-    // fetch() rejects only when no answer came back (offline, Pi unreachable).
-    // The fields keep their values, so tapping the tick again retries.
-    if (e instanceof TypeError && !_setSaved) {
-      showErr(_offlineMsg("the set wasn't saved"));
+    // The set itself never needs signal (static/set_queue.js); creating an
+    // exercise that isn't in the library does.
+    if (e instanceof TypeError && !exerciseId) {
+      showErr("No connection: a new exercise can't be added yet. Pick one from the list, or try again with signal.");
     } else {
       console.error(e);
+      showErr('Something went wrong. Check that the set is in the list above.');
     }
   } finally {
-    if (logBtn) { delete logBtn.dataset.busy; logBtn.style.opacity = ''; }
+    // Logging is instant, so hold the button a moment: a double tap is one set.
+    if (logBtn) setTimeout(() => { delete logBtn.dataset.busy; logBtn.style.opacity = ''; }, 350);
   }
 }
 
-let _setSaved = false;  // true once the server accepted the set, so a later UI error isn't reported as "not saved"
-
 async function _logSet(exerciseName, exerciseId) {
-  _setSaved = false;
   if (!exerciseId) {
     const cr = await fetch('/exercises', {
       method: 'POST',
@@ -2908,44 +2931,105 @@ async function _logSet(exerciseName, exerciseId) {
   // First time ever on this exercise: the server calls it a record; don't celebrate that.
   const firstEver = !lastSets[String(exerciseId)] && !_setsOf(exerciseId).length;
 
-  const resp = await fetch(`/workouts/${WORKOUT_ID}/sets`, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({exercise_id: exerciseId, reps, weight_kg: weightKg,
-                          added_weight_kg: addedKg, duration_seconds: durationSeconds, notes, rpe}),
+  // On the phone first, then to the server; the row shows at once either way.
+  const queued = SetQueue.add({
+    workout_id: WORKOUT_ID, name: exerciseName, first_ever: firstEver,
+    body: {exercise_id: exerciseId, reps, weight_kg: weightKg, added_weight_kg: addedKg,
+           duration_seconds: durationSeconds, notes, rpe},
   });
-  if (!resp.ok) { showErr('Failed to log set.'); return; }
-  const data = await resp.json();
-  _setSaved = true;
 
   startTimer((_routineTarget(exerciseId) || {}).rest_sec);
 
-  const isPr = data.is_pr && !firstEver;
-  const stored = {id: data.id, exercise_id: exerciseId, exercise_name: exerciseName,
-                  reps: _timeMode ? 0 : reps, weight_kg: weightKg, added_weight_kg: addedKg,
-                  duration_seconds: durationSeconds, notes, rpe};
+  const stored = _unsentSet(queued);
+  // With no answer shortly (or sending already stopped), say where the set is.
+  if (SetQueue.stalled()) stored.waiting = true;
+  else setTimeout(() => _markWaiting([stored]), 1500);
   SESSION_SETS.push(stored);
   const setVol = stored.weight_kg * stored.reps;   // holds store 0 reps: no kg-volume
-  setVolumes[data.id]   = setVol;
-  setExercises[data.id] = {id: exerciseId, name: exerciseName};
+  setVolumes[stored.id]   = setVol;
+  setExercises[stored.id] = {id: exerciseId, name: exerciseName};
   sessionVolume += setVol;
-  if (isPr) {
-    _prSetIds.add(String(data.id));
-    const badge = document.getElementById('pr-badge');
-    badge.style.display = 'inline-block';
-    clearTimeout(badge._hide);
-    badge._hide = setTimeout(() => { badge.style.display = 'none'; }, 2500);
-  }
 
   document.getElementById('notes-input').value = '';
   clearRpe();
   _editingSetId = null;
   updateSessionMeta();
-  renderCurrentSets(data.id);
+  renderCurrentSets(stored.id);
   renderStrip();
-  window.announce(`Set logged: ${exerciseName}, ${_timeMode ? _fmtDuration(durationSeconds) : `${fieldVal} ${unit} × ${reps}`}${isPr ? '. Personal record!' : ''}`);
+  window.announce(`Set logged: ${exerciseName}, ${_timeMode ? _fmtDuration(durationSeconds) : `${fieldVal} ${unit} × ${reps}`}`);
   if (window._mmapRefresh) window._mmapRefresh();
+  SetQueue.sync();
 }
+
+// ── Sets on their way to the server ───────────────────────────
+// Redraw the list, unless a set is open for editing: that would throw away what
+// is being typed. The open row is patched instead, and the rest follows on close.
+function _redrawSets(justId) {
+  if (_editingSetId == null) renderCurrentSets(justId);
+}
+function _markWaiting(sets) {
+  const late = sets.filter(s => s.unsent && !s.waiting);
+  late.forEach(s => { s.waiting = true; });
+  if (late.length) _redrawSets();
+}
+// The server has the set: it takes its real id, and the record if it is one.
+function _setArrived(item, data) {
+  const s = SESSION_SETS.find(x => x.unsent && x.client_id === item.cid);
+  if (!s) return;
+  const oldId = s.id, isPr = data.is_pr && !item.first_ever;
+  s.id = data.id;
+  s.unsent = false;
+  setVolumes[s.id] = setVolumes[oldId];     delete setVolumes[oldId];
+  setExercises[s.id] = setExercises[oldId]; delete setExercises[oldId];
+  const row = document.getElementById('cur-' + oldId);
+  if (row) row.id = 'cur-' + s.id;
+  if (_editingSetId === oldId) _editingSetId = s.id;
+  if (isPr) {
+    _prSetIds.add(String(s.id));
+    const badge = document.getElementById('pr-badge');
+    badge.style.display = 'inline-block';
+    clearTimeout(badge._hide);
+    badge._hide = setTimeout(() => { badge.style.display = 'none'; }, 2500);
+    window.announce(`Personal record: ${s.exercise_name}, ${_setLabel(s, getAppUnit())}`);
+  }
+  if (isPr || s.waiting) _redrawSets(s.id);
+}
+SetQueue.on((type, d) => {
+  if (type === 'saved' && d.item.workout_id === WORKOUT_ID) {
+    if (IS_FINISHED) { location.reload(); return; }   // this page is drawn by the server
+    _setArrived(d.item, d.data);
+  }
+  if (IS_FINISHED) return;
+  if (type === 'stalled') _markWaiting(SESSION_SETS);
+  if (type === 'idle') _refreshOfflineCopy();
+});
+
+// The copy of this page the phone opens without signal (sw.js) dates from the
+// last time it was opened. Fetch it again after the sets change, so a session
+// reopened in a dead spot still shows them.
+let _copyTimer = null;
+function _refreshOfflineCopy() {
+  if (IS_FINISHED || !('caches' in window) || !navigator.serviceWorker?.controller) return;
+  clearTimeout(_copyTimer);
+  _copyTimer = setTimeout(async () => {
+    // Home once per session too: the app opens there, and its copy should offer
+    // this session, not a new one.
+    const homeKey = 'zenkai_home_copy_' + WORKOUT_ID;
+    let paths = [[location.pathname + location.search, location.pathname]];
+    try { if (!sessionStorage.getItem(homeKey)) paths.push(['/', '/']); } catch {}
+    try {
+      const cache = await caches.open('zenkai-pages-v1');
+      for (const [from, also] of paths) {
+        const resp = await fetch(from, {headers: {Accept: 'text/html'}});
+        if (!resp.ok || resp.redirected) return;
+        if (also !== from) await cache.put(also, resp.clone());
+        await cache.put(from, resp);
+        if (from === '/') try { sessionStorage.setItem(homeKey, '1'); } catch {}
+      }
+    } catch {}   // no signal: the older copy stays
+  }, 800);
+}
+if (!IS_FINISHED) navigator.serviceWorker?.ready.then(_refreshOfflineCopy);
 
 // ── Finished view: sets grouped by exercise ───────────────────
 function _makeGroupHdr(exerciseId, exerciseName) {
@@ -3114,16 +3198,23 @@ async function saveEdit(id) {
 }
 
 async function deleteSet(id) {
+  const target = SESSION_SETS.find(s => s.id === id);
   window.showConfirm('Remove this set?', async function() {
-    let resp;
-    try {
-      resp = await fetch(`/workouts/${WORKOUT_ID}/sets/${id}`, {method: 'DELETE'});
-    } catch (e) {
-      showErr(_offlineMsg("the set wasn't removed"));
-      return;
+    if (target) id = target.id;   // it may have reached the server while the question was open
+    if (target && target.unsent && SetQueue.remove(target.client_id)) {
+      SetQueue.sync();
+    } else {
+      let resp;
+      try {
+        resp = await fetch(`/workouts/${WORKOUT_ID}/sets/${id}`, {method: 'DELETE'});
+      } catch (e) {
+        showErr(_offlineMsg("the set wasn't removed"));
+        return;
+      }
+      if (!(resp.ok || resp.status === 204)) { showErr('Could not remove set — try again.'); return; }
+      window.showUndoToast(resp.headers.get('X-Undo-Token'), decodeURIComponent(resp.headers.get('X-Undo-Label') || ''));
+      _refreshOfflineCopy();
     }
-    if (!(resp.ok || resp.status === 204)) { showErr('Could not remove set — try again.'); return; }
-    window.showUndoToast(resp.headers.get('X-Undo-Token'), decodeURIComponent(resp.headers.get('X-Undo-Label') || ''));
     const i = SESSION_SETS.findIndex(s => s.id === id);
     if (i >= 0) SESSION_SETS.splice(i, 1);
     if (setVolumes[id] !== undefined) {
@@ -3172,6 +3263,15 @@ async function finishWorkout() {
       }
       window.location.href = '/workouts';
     });
+    return;
+  }
+  // The sets first: the summary and the coach count what the server has.
+  await SetQueue.sync();
+  const left = SetQueue.forWorkout(WORKOUT_ID).filter(q => !q.rejected && !q.deleted).length;
+  if (left) {
+    showErr(SetQueue.stalled() === 'signed-out'
+      ? 'You are signed out. Sign in to upload your sets, then finish.'
+      : `No connection: the session isn't finished yet. ${left === 1 ? 'Your set is' : `Your ${left} sets are`} saved on this phone; finish when you have signal.`);
     return;
   }
   // Flush any unsaved session notes before finishing
@@ -3233,6 +3333,7 @@ async function deleteWorkout() {
     ? `Delete this workout and its ${setCount} set${setCount !== 1 ? 's' : ''}?`
     : 'Delete this empty workout?';
   window.showConfirm(msg, async function() {
+    await SetQueue.sync();   // so that Undo brings back every set
     let resp;
     try {
       resp = await fetch(`/workouts/${WORKOUT_ID}`, {method: 'DELETE'});
@@ -3241,6 +3342,7 @@ async function deleteWorkout() {
       return;
     }
     if (resp.ok) {
+      SetQueue.dropWorkout(WORKOUT_ID);
       // Navigating away — relay the undo toast to the workouts page.
       window.stashUndoToast(resp.headers.get('X-Undo-Token'), decodeURIComponent(resp.headers.get('X-Undo-Label') || ''));
       window.location.href = '/workouts';

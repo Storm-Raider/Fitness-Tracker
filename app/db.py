@@ -451,6 +451,12 @@ _MIGRATIONS = [
     "CREATE INDEX IF NOT EXISTS idx_routine_exercises_routine ON routine_exercises(routine_id, order_idx)",
     "CREATE INDEX IF NOT EXISTS idx_mesocycle_plans_user ON mesocycle_plans(user_id)",
     "CREATE INDEX IF NOT EXISTS idx_workout_templates_user ON workout_templates(user_id)",
+    # The id a phone gives a set before sending it (app/static/set_queue.js). A set
+    # logged without signal is sent again until an answer arrives; the id is what
+    # stops a resend from saving the set twice. NULL for sets logged any other way.
+    "ALTER TABLE sets ADD COLUMN client_id TEXT",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_sets_user_client ON sets(user_id, client_id) "
+    "WHERE client_id IS NOT NULL",
 ]
 
 
