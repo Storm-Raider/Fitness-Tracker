@@ -134,6 +134,46 @@ async def soft_delete_workout(conn, uid: int, workout_id: int) -> tuple[str, str
     return token, label
 
 
+# ── Abandoned sessions ───────────────────────────────────────────────
+# Opening Sessions clears away sessions with nothing logged after an hour. One
+# may only look empty: its sets are still on a phone without signal. So it goes
+# to the trash like any delete, and the first set that arrives for it brings it
+# back (add_set).
+
+async def discard_empty_sessions(conn, uid: int) -> None:
+    async with conn.execute(
+        """SELECT * FROM workouts
+           WHERE user_id = ?
+             AND ended_at IS NULL
+             AND NOT EXISTS (SELECT 1 FROM sets WHERE workout_id = workouts.id)
+             AND NOT EXISTS (SELECT 1 FROM cardio_logs WHERE workout_id = workouts.id)
+             AND started_at < datetime('now', 'localtime', '-1 hour')""",
+        (uid,),
+    ) as cur:
+        empty = [dict(r) for r in await cur.fetchall()]
+    for workout in empty:
+        await conn.execute("DELETE FROM workouts WHERE id = ? AND user_id = ?", (workout["id"], uid))
+        await _store(conn, uid, "empty_session", "Empty session", {"workout": workout})
+
+
+async def revive_empty_session(conn, uid: int, workout_id: int) -> bool:
+    """Put back a session discard_empty_sessions removed, under its own id.
+    A session the user deleted themselves is another kind and stays deleted."""
+    async with conn.execute(
+        "SELECT token, payload FROM deleted_items WHERE user_id = ? AND kind = 'empty_session'", (uid,)
+    ) as cur:
+        rows = await cur.fetchall()
+    for r in rows:
+        workout = json.loads(r["payload"])["workout"]
+        if workout["id"] != workout_id or not await _id_free(conn, "workouts", workout):
+            continue
+        sql, vals = _insert("workouts", workout, await _columns(conn, "workouts"), keep_id=True)
+        await conn.execute(sql, vals)
+        await conn.execute("DELETE FROM deleted_items WHERE token = ?", (r["token"],))
+        return True
+    return False
+
+
 # ── Restore ──────────────────────────────────────────────────────────
 
 async def restore(conn, uid: int, kind: str, payload: dict) -> str:

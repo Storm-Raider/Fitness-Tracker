@@ -68,6 +68,8 @@ class SetIn(BaseModel):
     duration_seconds: int | None = Field(default=None, ge=1, le=7200)  # set = a timed hold (plank)
     notes: str | None = Field(default=None, max_length=500)
     rpe: int | None = Field(default=None, ge=1, le=10)
+    # The phone's own id for the set, the same on every resend (set_queue.js).
+    client_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,64}$")
 
 
 class SessionCardioIn(BaseModel):
@@ -94,18 +96,11 @@ async def list_workouts(
     uid = current_user["id"]
 
     # Cleanup ghost sessions: unfinished workouts with nothing logged (no sets,
-    # no cardio) older than 1 hour. Cardio counts: cardio_logs references the
+    # no cardio) older than 1 hour, recoverable if its sets are still on a phone
+    # (trash.revive_empty_session). Cardio counts: cardio_logs references the
     # workout without a cascade, so deleting it would fail the whole page.
-    await conn.execute(
-        """DELETE FROM workouts
-           WHERE user_id = ?
-             AND ended_at IS NULL
-             AND NOT EXISTS (SELECT 1 FROM sets WHERE workout_id = workouts.id)
-             AND NOT EXISTS (SELECT 1 FROM cardio_logs WHERE workout_id = workouts.id)
-             AND started_at < datetime('now', 'localtime', '-1 hour')""",
-        (uid,),
-    )
-    await conn.commit()
+    async with write_tx(conn):
+        await trash.discard_empty_sessions(conn, uid)
 
     search = q.strip() if q else ""
     like = f"%{search}%" if search else None
@@ -235,7 +230,7 @@ async def get_workout(
     async with conn.execute(
         """
         SELECT s.id, s.exercise_id, e.name AS exercise_name, s.reps, s.weight_kg,
-               s.added_weight_kg, s.duration_seconds, s.notes, s.rpe
+               s.added_weight_kg, s.duration_seconds, s.notes, s.rpe, s.client_id
         FROM sets s
         JOIN exercises e ON e.id = s.exercise_id
         WHERE s.workout_id = ? AND s.user_id = ?
@@ -373,20 +368,40 @@ async def add_set(
 ):
     uid = current_user["id"]
 
-    await require_owns(conn, "workouts", workout_id, uid)
-
     async with conn.execute(
         "SELECT id FROM exercises WHERE id = ?", (body.exercise_id,)
     ) as cur:
         if not await cur.fetchone():
             raise HTTPException(status_code=404, detail="Exercise not found")
 
+    try:
+        await require_owns(conn, "workouts", workout_id, uid)
+    except HTTPException:
+        # Logged without signal, and the session was cleared away as empty meanwhile.
+        async with write_tx(conn):
+            revived = await trash.revive_empty_session(conn, uid, workout_id)
+        if not revived:
+            raise HTTPException(status_code=404, detail="Session not found")
+
     # PR detection + INSERT in one transaction, so two sets logged at once
     # can't both read the same prior max.
     async with write_tx(conn):
+        # A resend: the set arrived before but its answer never reached the phone.
+        # It keeps its row, takes the numbers the phone has now (they may have been
+        # fixed since), and is left out of the "prior best" it is compared with.
+        resent_id = None
+        if body.client_id is not None:
+            async with conn.execute(
+                "SELECT id FROM sets WHERE user_id = ? AND client_id = ?",
+                (uid, body.client_id),
+            ) as cur:
+                _sent = await cur.fetchone()
+            resent_id = _sent["id"] if _sent else None
+
         async with conn.execute(
-            "SELECT MAX(weight_kg) AS max_kg FROM sets WHERE exercise_id = ? AND user_id = ?",
-            (body.exercise_id, uid),
+            "SELECT MAX(weight_kg) AS max_kg FROM sets WHERE exercise_id = ? AND user_id = ? "
+            "AND id IS NOT ?",
+            (body.exercise_id, uid, resent_id),
         ) as cur:
             prior_row = await cur.fetchone()
         # "is not None": a prior best of 0 kg is a best, not "no sets yet"
@@ -400,8 +415,8 @@ async def add_set(
             async with conn.execute(
                 "SELECT MAX(COALESCE(added_weight_kg, 0) * 10000 + reps) AS k FROM sets "
                 "WHERE exercise_id = ? AND user_id = ? AND added_weight_kg IS NOT NULL "
-                "AND duration_seconds IS NULL",
-                (body.exercise_id, uid),
+                "AND duration_seconds IS NULL AND id IS NOT ?",
+                (body.exercise_id, uid, resent_id),
             ) as cur:
                 _k = await cur.fetchone()
             prior_bw_best = _k["k"] if _k else None
@@ -411,14 +426,21 @@ async def add_set(
         is_time = body.duration_seconds is not None
         reps_to_store = 0 if is_time else body.reps
 
-        async with conn.execute(
-            "INSERT INTO sets(workout_id, exercise_id, reps, weight_kg, added_weight_kg, "
-            "duration_seconds, notes, rpe, user_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (workout_id, body.exercise_id, reps_to_store, body.weight_kg, body.added_weight_kg,
-             body.duration_seconds, body.notes, body.rpe, uid),
-        ) as cur:
-            set_id = cur.lastrowid
+        if resent_id is not None:
+            set_id = resent_id
+            await conn.execute(
+                "UPDATE sets SET reps = ?, weight_kg = ?, notes = ?, rpe = ? WHERE id = ? AND user_id = ?",
+                (reps_to_store, body.weight_kg, body.notes, body.rpe, set_id, uid),
+            )
+        else:
+            async with conn.execute(
+                "INSERT INTO sets(workout_id, exercise_id, reps, weight_kg, added_weight_kg, "
+                "duration_seconds, notes, rpe, user_id, client_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (workout_id, body.exercise_id, reps_to_store, body.weight_kg, body.added_weight_kg,
+                 body.duration_seconds, body.notes, body.rpe, uid, body.client_id),
+            ) as cur:
+                set_id = cur.lastrowid
 
     # No weight-PR for timed holds — their progression is duration, not load.
     if body.added_weight_kg is not None and not is_time:
@@ -428,7 +450,7 @@ async def add_set(
     current_pr = body.weight_kg if is_pr else prior_max
 
     webhook_url = os.environ.get("WEBHOOK_URL", "").strip()
-    if is_pr and webhook_url and _http_client is not None:
+    if is_pr and resent_id is None and webhook_url and _http_client is not None:
         async with conn.execute(
             "SELECT name FROM exercises WHERE id = ?", (body.exercise_id,)
         ) as cur:
@@ -626,6 +648,27 @@ async def patch_set(
         "id": set_id, "reps": reps, "weight_kg": weight_kg,
         "notes": body.notes, "rpe": body.rpe,
     })
+
+
+@router.delete("/workouts/{workout_id}/sets/by-client/{client_id}", status_code=204)
+async def delete_unconfirmed_set(
+    workout_id: int,
+    client_id: str,
+    conn: aiosqlite.Connection = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """A set removed on the phone before the server confirmed it. The phone can't
+    tell whether it had arrived, so "not here" is a success too."""
+    uid = current_user["id"]
+    async with write_tx(conn):
+        async with conn.execute(
+            "SELECT id FROM sets WHERE user_id = ? AND client_id = ? AND workout_id = ?",
+            (uid, client_id, workout_id),
+        ) as cur:
+            row = await cur.fetchone()
+        if row:
+            await trash.soft_delete_set(conn, uid, row["id"])
+    return Response(status_code=204)
 
 
 @router.delete("/workouts/{workout_id}/sets/{set_id}", status_code=200)

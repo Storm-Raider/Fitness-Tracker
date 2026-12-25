@@ -114,7 +114,7 @@ Five sizes, one job each. Nothing else.
 - **Secondary button:** paper with an ink outline, at least 44px tall.
 - **Toggle (`.seg-toggle`):** an ink-outlined row of real `<button aria-pressed>`. The picked option is an ink fill with paper text.
 - **Fields:** white with an ink outline. The field being edited gets a 3px trace-blue focus outline.
-- **Tick:** round. Empty is a ring outline; done is filled ink with a white check; a record gets the highlighter.
+- **Tick:** round. Empty is a ring outline; done is filled ink with a white check; a record gets the highlighter. A set still on the phone (no signal) is an ink outline with an ink check, and says "On phone".
 - **Focus:** always visible, 2px ink outline with a 2px offset.
 
 ## Accessibility
