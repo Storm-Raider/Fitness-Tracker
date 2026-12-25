@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v0.6.0';   // 2026-11-15: icons.js replaces lucide.min.js; old fonts dropped
+const CACHE_VERSION = 'v0.7.0';   // 2026-12-25: a session can be reopened and logged in with no signal
 const CACHE_NAME = `fittrack-${CACHE_VERSION}`;
 // Copies of pages you have opened, so they still open with no signal. Kept
 // across worker versions; cleared whenever the login page is shown, so the
@@ -12,6 +12,11 @@ const PAGES_CACHE = 'zenkai-pages-v1';
 const MEDIA_CACHE = 'zenkai-exercise-media-v1';
 const MEDIA_MAX = 1500;           // entries; about 25 MB at the most
 const HOWTO_RE = /^\/api\/exercises\/\d+\/howto$/;
+
+// What a session needs besides its page: the exercise list and the routines.
+// Network first, the last copy when there is no signal, so a session reopened
+// offline can still log. Personal, so kept with the pages (cleared at sign-out).
+const SESSION_DATA = ['/api/exercises', '/routines'];
 
 const PRECACHE = [
   '/static/manifest.json',
@@ -99,7 +104,27 @@ async function navigate(request, url) {
     return response;
   } catch (e) {
     const cached = await caches.match(request, { cacheName: PAGES_CACHE });
-    return cached || offlineResponse();
+    if (cached) return cached;
+    // A session started from a routine was opened as /workouts/12?routine=3 and
+    // is reopened as /workouts/12: the same page.
+    const same = /^\/workouts\/\d+$/.test(url.pathname)
+      && await caches.match(request, { cacheName: PAGES_CACHE, ignoreSearch: true });
+    return same || offlineResponse();
+  }
+}
+
+async function sessionData(request) {
+  try {
+    const response = await fetch(request);
+    if (keepable(response, 'application/json')) {
+      const copy = response.clone();
+      caches.open(PAGES_CACHE).then(cache => cache.put(request, copy));
+    }
+    return response;
+  } catch (e) {
+    const saved = await caches.match(request, { cacheName: PAGES_CACHE });
+    if (saved) return saved;
+    throw e;
   }
 }
 
@@ -198,6 +223,8 @@ self.addEventListener('fetch', event => {
         });
       })
     );
+  } else if (SESSION_DATA.includes(url.pathname) && event.request.mode !== 'navigate') {
+    event.respondWith(sessionData(event.request));
   } else if (event.request.mode === 'navigate') {
     // Network-first for pages; the saved copy (or an offline page) when the Pi
     // is unreachable.

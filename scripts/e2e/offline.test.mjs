@@ -81,16 +81,57 @@ const text = sel => page.evaluate(s => { const el = document.querySelector(s); r
 // ── 1. Log Set while offline ─────────────────────────────────────────────
 await openWorkout();
 await chooseBench();
+const rows = () => page.locator('.cur-row').count();
+const unsent = () => page.locator('.cur-row.is-unsent').count();
+const serverSets = async id => (await page.evaluate(async i => {
+  const html = await (await fetch('/workouts/' + i, { headers: { Accept: 'text/html' } })).text();
+  return html.match(/const SESSION_SETS = (.*);/)[1];
+}, id).then(JSON.parse));
+const w1 = Number(new URL(page.url()).pathname.split('/').pop());
 await ctx.setOffline(true);
 await page.click('.log-btn');
+await page.waitForSelector('.cur-row.is-unsent', { timeout: 3000 }).catch(() => {});
+check('A set logged offline shows at once, marked as on this phone',
+      (await rows()) === 1 && /On phone/.test(await text('.cur-row')) && (await text('#log-error')) === '');
+check('The page says a set is waiting', /1 set saved on this phone/.test(await text('#unsent-sets')), await text('#unsent-sets'));
 await page.waitForTimeout(400);
-const err1 = await text('#log-error');
-check('Log Set offline shows a connection error', /connection/i.test(err1), JSON.stringify(err1));
 check('Log Set offline re-enables the button', !(await busy()));
-await ctx.setOffline(false);
+await page.fill('#reps-input', '6');
 await page.click('.log-btn');
-await page.waitForSelector('.cur-row', { timeout: 3000 }).catch(() => {});
-check('Log Set works again once back online', (await page.locator('.cur-row').count()) === 1);
+await page.waitForTimeout(450);
+// Fix the first set and remove a third, still offline.
+await page.fill('#reps-input', '7');
+await page.click('.log-btn');
+await page.waitForTimeout(450);
+await page.locator('.cur-row').first().locator('.cur-main').click();
+await page.fill('.cur-edit-r', '4');
+await page.click('.cur-edit .btn-primary');
+await page.locator('.cur-row').nth(2).locator('.cur-main').click();
+await page.click('.cur-del-btn');
+await page.click('.confirm-sheet-confirm');
+await page.waitForTimeout(300);
+check('Sets waiting on the phone can be fixed and removed', (await unsent()) === 2, `${await unsent()} waiting`);
+await ctx.setOffline(false);
+await page.waitForFunction(() => !document.querySelector('.cur-row.is-unsent'), null, { timeout: 8000 }).catch(() => {});
+const sent = await serverSets(w1);
+check('Back online they upload by themselves, in order, once each',
+      sent.map(s => s.reps).join() === '4,6' && (await unsent()) === 0 && (await text('#unsent-sets')) === '', sent.map(s => s.reps).join());
+
+// The answer gets lost after the server saved the set: the resend must not double it.
+let lost = 0;
+await page.route(`**/workouts/${w1}/sets`, async route => {
+  if (lost++) return route.continue();
+  await route.fetch();
+  await route.abort();
+});
+await page.fill('#reps-input', '8');
+await page.click('.log-btn');
+await page.waitForSelector('.cur-row.is-unsent', { timeout: 3000 }).catch(() => {});
+await page.reload({ waitUntil: 'networkidle' });
+const afterLost = await serverSets(w1);
+check('A set whose answer was lost is saved once', lost >= 2 && afterLost.map(s => s.reps).join() === '4,6,8' && (await rows()) === 3,
+      `${lost} sends, ${afterLost.map(s => s.reps).join()}, ${await rows()} rows`);
+await page.unroute(`**/workouts/${w1}/sets`);
 
 // ── 2. Session notes save while offline ──────────────────────────────────
 await openPanel('notes-panel');
@@ -195,6 +236,17 @@ await page.fill('input[name=username]', 'e2eadmin');
 await page.fill('input[name=password]', 'e2e-admin-password-123');
 await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
 
+// ── 8b. The app closed and reopened mid-session with the Pi unreachable ──
+// Needs the server stopped, so the page is prepared here and checked in 9.
+const wOff = (await api('POST', '/workouts', { notes: null })).id;
+const routines = await api('GET', '/routines');
+const routine = (routines.routines || routines)[0];
+await page.goto(`${BASE}/workouts/${wOff}?routine=${routine.id}`, { waitUntil: 'networkidle' });
+await page.reload({ waitUntil: 'networkidle' });
+await chooseBench();
+await page.click('.log-btn');                            // this one reaches the server
+await page.waitForTimeout(2500);                         // and the saved copy of the page follows
+
 // ── 9. Service worker: visited pages open offline, others get a fallback;
 //       saved exercise pictures and steps work with the Pi unreachable ────
 await page.goto(BASE + '/workouts', { waitUntil: 'networkidle' });
@@ -216,6 +268,18 @@ try { await page.reload(); visited = await page.title(); } catch (e) { visited =
 check('Visited page opens offline', /Zenkai/i.test(visited), visited);
 try { await page.goto(BASE + '/achievements'); fallback = await page.textContent('body'); } catch (e) { fallback = 'ERR ' + e.message.split('\n')[0]; }
 check('Unvisited page offline shows the offline fallback', /offline/i.test(fallback) && !/ERR/.test(fallback), fallback.slice(0, 80));
+await page.goto(`${BASE}/workouts/${wOff}`).catch(() => {});
+await page.waitForSelector('.cur-row', { timeout: 4000 }).catch(() => {});
+const reopened = await rows();
+await page.fill('#reps-input', '9').catch(() => {});
+await page.click('.log-btn', { timeout: 2000 }).catch(() => {});
+await page.waitForSelector('.cur-row.is-unsent', { timeout: 4000 }).catch(() => {});
+check('A session reopened with the Pi unreachable shows its sets and logs more',
+      reopened === 1 && (await rows()) === 2, `${reopened} -> ${await rows()}`);
+await page.goto(BASE + '/').catch(() => {});
+await page.waitForSelector('#unsent-sets a', { timeout: 4000 }).catch(() => {});
+check('Other pages say so and lead back to the session',
+      (await page.getAttribute('#unsent-sets a', 'href').catch(() => '')) === `/workouts/${wOff}`, await text('#unsent-sets'));
 // With the Pi unreachable, the saved How-to steps and picture still load (as the
 // How-to sheet and the picker fetch them).
 await page.goto(BASE + '/workouts').catch(() => {});
