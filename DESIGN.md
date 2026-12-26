@@ -108,6 +108,7 @@ Five sizes, one job each. Nothing else.
 - **The exercise box:** name (display), muscles, last time, then the set table. Logged sets are rows with a filled round tick. The set you are on is highlighter yellow with an ink outline, two white 56px fields and the 56px log tick. Then effort (Easy, Medium, Hard, Max: the boxed toggle) and a note.
 - **Warm-up:** one on/off button under the set you are on (ink outline; ink fill and a tick when on), and the same button in a logged set's editor. A warm-up's row says W where the set number goes, in pencil, and isn't counted anywhere.
 - **Superset:** a second on/off button beside Warm-up, same style; it opens the exercise picker to choose the partner. Below the two buttons, one label line says what follows the next set. In the strip the two chips sit side by side, joined by a 3px ink line.
+- **Taken?:** a plain button beside Superset. It opens the exercise picker without filters, listing replacements with a 13px pencil line each (equipment, last weight). The swap itself is a toast with Undo.
 - **The rest timer** is pinned above the tab bar: ink, a white countdown at display size, −30 / +30 / Skip, and a yellow line that shrinks as time runs down.
 
 ## Components
@@ -123,7 +124,7 @@ Five sizes, one job each. Nothing else.
 
 - WCAG 2.1 AA. Text at least 4.5:1 (check E5), UI outlines at least 3:1. Touch targets at least 44px, primary actions at least 56px (E3). No text under 13px (E4).
 - Taps and field focus never zoom the page (the user, 2026-11-02): the viewport sets `maximum-scale=1` (not `user-scalable=no`) and `touch-action: manipulation` covers the whole page. iOS Safari still allows pinch-zoom. Typed field text stays 16px. Reflow at 320px (E8). Reduced motion respected (E9).
-- Keep `scripts/e2e/` green: `ui_usability`, `a11y`, `no_overflow`, `js_errors`, `confirm_sheet`, `sheet_drag`, `journal_zero`, `warmup`, `superset`, `offline`.
+- Keep `scripts/e2e/` green: `ui_usability`, `a11y`, `no_overflow`, `js_errors`, `confirm_sheet`, `sheet_drag`, `journal_zero`, `warmup`, `superset`, `swap`, `offline`.
 
 ## Decisions Log
 

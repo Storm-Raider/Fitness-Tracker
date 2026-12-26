@@ -630,6 +630,8 @@
 /* ── Exercise picker (a sheet) ───────────────────────────────── */
 .ex-picker { display: none; }
 .ex-picker.is-sheet { display: flex; flex-direction: column; }
+/* Swapping: the list is already chosen for this exercise, so no filters. */
+.ex-picker.is-swap .filter-row { display: none; }
 .picker-hdr {
   display: flex;
   align-items: center;
@@ -701,6 +703,7 @@
 .pick-item .pi-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* A small picture of the movement, so look-alike names are easy to tell apart.
    Exercises with no picture keep an empty box so the names still line up. */
+.pick-item .pi-note { display: block; font-size: var(--t-label); color: var(--muted); }
 .pick-item .pi-thumb {
   flex-shrink: 0; width: 44px; height: 44px; border-radius: var(--radius-xs);
   border: 1px solid var(--border); background: var(--surface); overflow: hidden;
@@ -1303,6 +1306,7 @@ document.getElementById('tpl-name-input')?.addEventListener('keydown', e => { if
     <div class="warm-row">
       <button type="button" class="warm-btn" id="warm-btn" aria-pressed="false" aria-describedby="warm-hint" onclick="toggleWarmup()">Warm-up</button>
       <button type="button" class="warm-btn" id="super-btn" aria-pressed="false" aria-describedby="warm-hint" onclick="toggleSuperset(this)">Superset</button>
+      <button type="button" class="warm-btn" id="swap-btn" onclick="openPicker(this, 'swap')">Taken?<span class="sr-only"> Do something similar instead</span></button>
       <span class="warm-hint" id="warm-hint"></span>
     </div>
     <button type="button" class="next-ex-btn" id="next-ex-btn" onclick="goNextExercise()">
@@ -1581,6 +1585,7 @@ SESSION_SETS.forEach(s => {
 const _prSetIds = new Set();
 
 // Exercises the session is meant to cover (routine / template / repeat), in order.
+// What was planned; _plan() is that list with today's swaps in it.
 let _planned = {{ template_exercises | tojson }};
 
 // ── Bodyweight exercises ───────────────────────────────────────
@@ -1643,7 +1648,7 @@ function _workSetsOf(exId) { return _setsOf(exId).filter(s => !s.is_warmup); }
 function _stripItems() {
   const seen = new Set(), items = [];
   const add = (id, name, planned) => { if (seen.has(id)) return; seen.add(id); items.push({id, name, planned}); };
-  _planned.forEach(p => add(p.id, p.name, true));
+  _plan().forEach(p => add(p.id, p.name, true));
   SESSION_SETS.forEach(s => add(s.exercise_id, s.exercise_name, false));
   const cur = _currentExId();
   if (cur) add(cur, document.getElementById('hero-name').textContent, false);
@@ -1706,8 +1711,8 @@ function renderStrip() {
 // The next planned exercise after the current one with no sets yet.
 function _nextPlanned() {
   const cur = _currentExId();
-  const idx = _planned.findIndex(p => p.id === cur);
-  const after = idx >= 0 ? _planned.slice(idx + 1).concat(_planned.slice(0, idx)) : _planned;
+  const plan = _plan(), idx = plan.findIndex(p => p.id === cur);
+  const after = idx >= 0 ? plan.slice(idx + 1).concat(plan.slice(0, idx)) : plan;
   return after.find(p => p.id !== cur && !_workSetsOf(p.id).length) || null;
 }
 function _updateNextBtn() {
@@ -1841,6 +1846,33 @@ function _drawWarmup() {
   const sup = document.getElementById('super-btn'), exId = _currentExId();
   sup.style.display = exId ? '' : 'none';   // a new exercise has no id until its first set
   sup.setAttribute('aria-pressed', _partnerOf(exId) ? 'true' : 'false');
+  document.getElementById('swap-btn').style.display = exId ? '' : 'none';
+}
+
+// ── Swaps ("Machine taken?") ──────────────────────────────────
+// Another exercise takes this one's place for today: its spot in the plan, the
+// sets it has left, its rest and its superset partner. The routine itself is
+// never changed. Kept on this phone like the pairs, so it works without signal.
+// A swap: {from: {id, name}, to: {id, name}}. An exercise is swapped in from, and
+// out for, one other at most, so A → B → C is a chain without branches.
+const _SWAPS_KEY = 'zenkai_swaps_{{ user.id }}';
+const SWAP_CHOICES = 8;
+function _storedSwaps() {
+  try { return JSON.parse(localStorage.getItem(_SWAPS_KEY)) || {}; } catch { return {}; }
+}
+let _swaps = IS_FINISHED ? [] : _storedSwaps()['w' + WORKOUT_ID] || [];
+function _saveSwaps() {
+  const all = _storedSwaps(), key = 'w' + WORKOUT_ID;
+  delete all[key];                            // back in as the newest
+  if (_swaps.length) all[key] = _swaps;
+  Object.keys(all).slice(0, -30).forEach(k => delete all[k]);
+  try { localStorage.setItem(_SWAPS_KEY, JSON.stringify(all)); } catch {}
+}
+// The exercises this one stands in for, nearest first: C → [B, A].
+function _swappedFrom(exId) {
+  const out = [];
+  for (let s; (s = _swaps.find(x => x.to.id === exId)); exId = s.from.id) out.push(s.from);
+  return out;
 }
 
 // ── Supersets ─────────────────────────────────────────────────
@@ -1864,7 +1896,11 @@ function _savePairs() {
   const all = _storedPairs();
   delete all[_pairKey];                       // back in as the newest
   all[_pairKey] = _pairs;
-  if (_pairPlanKey) all[_pairPlanKey] = _pairs;
+  // A swap is for today, so the plan remembers the exercises it was about.
+  if (_pairPlanKey) all[_pairPlanKey] = _pairs.map(p => {
+    const own = p.ids.map((id, i) => _swappedFrom(id).pop() || {id, name: p.names[i]});
+    return {...p, ids: own.map(e => e.id), names: own.map(e => e.name)};
+  });
   Object.keys(all).filter(k => k[0] === 'w').slice(0, -30).forEach(k => delete all[k]);
   try { localStorage.setItem(_PAIRS_KEY, JSON.stringify(all)); } catch {}
 }
@@ -1906,7 +1942,7 @@ function _supersetHint() {
 function _unpair(exId) { _pairs = _pairs.filter(p => !p.ids.includes(exId)); }
 function toggleSuperset(btn) {
   const exId = _currentExId(), partner = _partnerOf(exId);
-  if (!partner) { openPicker(btn, true); return; }
+  if (!partner) { openPicker(btn, 'pair'); return; }
   _unpair(exId);
   _savePairs();
   _drawWarmup();
@@ -1928,10 +1964,95 @@ function _pairWith(id, name) {
 function _supersetSwitch(next) {
   if (document.activeElement?.matches('#weight-input, #reps-input')) document.activeElement.blur();
   selectExercise(next.id, next.name);
+  _showHeroName();
+}
+function _showHeroName() {
   if (document.getElementById('hero-name').getBoundingClientRect().top < 60) {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     window.scrollTo({top: 0, behavior: reduce ? 'auto' : 'smooth'});
   }
+}
+
+// ── Today's plan, and what to do instead ──────────────────────
+// The planned exercises as they are today. One that already has sets keeps its
+// place, with the exercise that took over right behind it.
+function _plan() {
+  const list = _planned.slice();
+  _swaps.forEach(({from, to}) => {
+    const i = list.findIndex(p => p.id === from.id);
+    if (i < 0) return;
+    const there = list.some(p => p.id === to.id);
+    list.splice(_workSetsOf(from.id).length ? i + 1 : i, _workSetsOf(from.id).length ? 0 : 1, ...(there ? [] : [to]));
+  });
+  return list;
+}
+
+// What to do instead, best first: the same movement, then its family (a squat for
+// a leg extension), then the same muscle. Within those, other equipment than the
+// one that is taken, and exercises you have done before (their weight is known).
+function _words(name) { return new Set(name.toLowerCase().match(/[a-z]{3,}/g) || []); }
+function swapChoices(exId) {
+  const cur = exercises.find(e => e.id === exId);
+  const back = _swappedFrom(exId).map(f => exercises.find(e => e.id === f.id) || f);
+  if (!cur) return back;
+  const primary = e => (e.muscles || []).filter(m => m.is_primary).map(m => m.name);
+  const mine = primary(cur), words = _words(cur.name), family = (cur.movement || '').split(':')[0];
+  const skip = new Set([cur, ..._stripItems(), ...back].map(it => it.id));
+  const ranked = exercises.filter(e =>
+      !skip.has(e.id) && e.is_substitute && e.is_time === cur.is_time && primary(e).some(m => mine.includes(m)))
+    .map(e => {
+      const same = !!cur.movement && e.movement === cur.movement;
+      const kin = !!family && (e.movement || '').split(':')[0] === family;
+      // Two machines are two stations, unless one is just a variation of the other.
+      const busy = e.equipment === cur.equipment &&
+        (e.equipment !== 'Machine' || e.name.includes(cur.name) || cur.name.includes(e.name));
+      const common = (e.tier || 1) === 1 || e.uses > 0;
+      const score = (common ? 200 : 0) + (same ? 100 : kin ? 50 : 0) + (busy ? 0 : 30) + (e.uses ? 25 : 0)
+        + 10 * Math.min(2, [..._words(e.name)].filter(w => words.has(w)).length)
+        + 8 * primary(e).filter(m => mine.includes(m)).length - 4 * primary(e).length;
+      return {e, same, common, score};
+    })
+    .sort((a, b) => b.score - a.score || b.e.uses - a.e.uses || a.e.name.localeCompare(b.e.name));
+  // With enough of the same movement there is no need for the rest.
+  const same = ranked.filter(r => r.same && r.common);
+  return [...back, ...(same.length >= 4 ? same : ranked).slice(0, SWAP_CHOICES).map(r => r.e)];
+}
+
+function _swapTo(id, name) {
+  const from = {id: _currentExId(), name: _currentExName}, to = {id, name};
+  if (!from.id || from.id === id) return;
+  const before = {swaps: _swaps, pairs: _pairs};
+  const chain = _swappedFrom(from.id), k = chain.findIndex(e => e.id === id);
+  if (k >= 0) {                               // back to an earlier one: undo the steps since
+    const since = new Set([from.id, ...chain.slice(0, k).map(e => e.id)]);
+    _swaps = _swaps.filter(s => !since.has(s.to.id));
+  } else {
+    _swaps = [..._swaps.filter(s => s.from.id !== from.id && s.to.id !== id), {from, to}];
+  }
+  // Its superset partner stays, and so does the round they are in.
+  if (_partnerOf(from.id)?.id === id) _unpair(from.id);
+  else if (_pairOf(from.id)) {
+    _unpair(id);
+    const done = _workSetsOf(id).length - _workSetsOf(from.id).length;
+    _pairs = _pairs.map(p => {
+      const i = p.ids.indexOf(from.id);
+      if (i < 0) return p;
+      const put = (list, v) => list.map((x, j) => j === i ? v : x);
+      return {ids: put(p.ids, id), names: put(p.names, name), base: put(p.base, p.base[i] + done)};
+    });
+  }
+  _swapped(to);
+  window.showActionToast('Swapped for today', () => {
+    ({swaps: _swaps, pairs: _pairs} = before);
+    _swapped(from);
+  }, {id: 'swap-toast'});
+  window.announce(`${name} instead of ${from.name}, today only`);
+}
+function _swapped(ex) {
+  _saveSwaps();
+  _savePairs();
+  selectExercise(ex.id, ex.name);
+  if (timerInterval) _armRestAlert();         // it names the next exercise
 }
 
 function toggleCurEdit(id) {
@@ -2316,12 +2437,15 @@ window.addEventListener('online', () => { if (_notesUnsaved) saveNotes(); });
 
 // ── Exercise picker (a sheet) ─────────────────────────────────
 let _pickerSheet = null;
-let _pairing = false;   // open to choose the other half of a superset
-function openPicker(opener, pairing = false) {
+// What the choice is for: '' = the exercise to log, 'pair' = the other half of a
+// superset, 'swap' = what to do instead of the current one.
+let _pickFor = '';
+function openPicker(opener, pickFor = '') {
   const root = document.getElementById('ex-picker');
   if (!root || !window.Sheet || _pickerSheet) return;
-  _pairing = pairing;
-  const title = pairing ? 'Superset with…' : 'Choose exercise';
+  _pickFor = pickFor;
+  const title = pickFor === 'pair' ? 'Superset with…' : pickFor === 'swap' ? 'Taken? Do this instead' : 'Choose exercise';
+  root.classList.toggle('is-swap', pickFor === 'swap');
   document.getElementById('picker-title').textContent = title;
   const input = document.getElementById('exercise-input');
   input.value = '';
@@ -2333,13 +2457,17 @@ function openPicker(opener, pairing = false) {
   // sheet now opens partway, showing the list; tapping the box brings the keyboard.
   _pickerSheet = Sheet.open(root, {
     label: title, initialFocus: document.getElementById('picker-title'), returnFocus: opener,
-    onClose: () => { _pickerSheet = null; _pairing = false; input.value = _currentExName; },
+    onClose: () => { _pickerSheet = null; _pickFor = ''; input.value = _currentExName; },
   });
 }
 function closePicker() { if (_pickerSheet) _pickerSheet.close(); }
 function _picked(id, name) {
-  if (_pairing) _pairWith(id, name); else selectExercise(id, name);
+  const pickFor = _pickFor;
+  if (pickFor === 'pair') _pairWith(id, name);
+  else if (pickFor === 'swap') _swapTo(id, name);
+  else selectExercise(id, name);
   closePicker();
+  if (pickFor === 'swap') _showHeroName();
 }
 
 // ── How-to sheet ──────────────────────────────────────────────
@@ -2427,7 +2555,10 @@ function _renderPickList() {
   if (!box) return;
   const routineVal = document.getElementById('routine-select').value;
   let pool, title;
-  if (routineVal !== '' || selectedMuscleGroup) {
+  if (_pickFor === 'swap') {
+    pool = swapChoices(_currentExId());
+    title = pool.length ? `In place of ${_currentExName}, today only` : 'Nothing similar found. Search for any exercise.';
+  } else if (routineVal !== '' || selectedMuscleGroup) {
     const base = routineVal !== '' ? _routines[parseInt(routineVal)].exercises : exercises;
     pool = base.filter(e => _exerciseMatchesMuscle(e, selectedMuscleGroup));
     // A muscle on its own lists the whole database: yours first, then Common.
@@ -2436,21 +2567,21 @@ function _renderPickList() {
                                          a.name.localeCompare(b.name)).slice(0, 40);
     }
     title = routineVal !== '' ? _routines[parseInt(routineVal)].name : selectedMuscleGroup;
-  } else if (_pairing) {
+  } else if (_pickFor === 'pair') {
     // The rest of this session first, then what you usually do.
     const here = _stripItems().map(it => exercises.find(e => e.id === it.id) || it);
     pool = [...new Set([...here, ...exercises.filter(e => lastSets[String(e.id)]).slice(0, 15)])];
     title = pool.length > 1 ? 'Your exercises' : '';
   } else if (_planned.length) {
-    pool = _planned; title = 'This session';
+    pool = _plan(); title = 'This session';
   } else {
     pool = exercises.filter(e => lastSets[String(e.id)]).slice(0, 15);
     title = pool.length ? 'Your exercises' : '';
   }
-  if (_pairing) pool = pool.filter(e => e.id !== _currentExId());
+  if (_pickFor === 'pair') pool = pool.filter(e => e.id !== _currentExId());
   lbl.textContent = title;
   box.textContent = '';
-  if (!pool.length && (routineVal !== '' || selectedMuscleGroup)) {
+  if (!pool.length && _pickFor !== 'swap' && (routineVal !== '' || selectedMuscleGroup)) {
     const p = document.createElement('div'); p.className = 'pick-empty'; p.textContent = 'No exercises found.';
     box.appendChild(p);
   }
@@ -2473,12 +2604,20 @@ function _pickItem(e, q) {
   }
   b.appendChild(thumb);
   const name = document.createElement('span'); name.className = 'pi-name'; name.innerHTML = _highlight(e.name, q);
+  if (_pickFor === 'swap') {
+    const last = lastSets[String(e.id)], note = document.createElement('span');
+    note.className = 'pi-note';
+    note.textContent = [_swappedFrom(_currentExId()).some(f => f.id === e.id) ? 'Your plan' : '',
+                        e.equipment === 'Other' ? '' : e.equipment,
+                        last ? `last time ${_setLabel(last, getAppUnit())}` : ''].filter(Boolean).join(' · ');
+    if (note.textContent) name.appendChild(note);
+  }
   b.appendChild(name);
   const n = _setsOf(e.id).length;
   if (n) { const sub = document.createElement('span'); sub.className = 'pi-sub'; sub.textContent = `${n} set${n === 1 ? '' : 's'} today`; b.appendChild(sub); }
   b.addEventListener('click', () => {
     const rv = document.getElementById('routine-select').value;
-    if (rv !== '' && !_sessionRoutine && !_pairing) _adoptRoutine(_routines[parseInt(rv)]);
+    if (rv !== '' && !_sessionRoutine && !_pickFor) _adoptRoutine(_routines[parseInt(rv)]);
     _picked(e.id, e.name);
   });
   return b;
@@ -2635,7 +2774,7 @@ async function loadExercises() {
   _resumePicked = true;
   await initRepeatMode();
 }
-function _nextPlannedFromStart() { return _planned.find(p => !_workSetsOf(p.id).length) || null; }
+function _nextPlannedFromStart() { return _plan().find(p => !_workSetsOf(p.id).length) || null; }
 let _resumePicked = false;
 {% if not is_finished %}
 loadExercises().then(loadRoutines).then(() => {
@@ -2912,9 +3051,20 @@ function _adoptRoutine(r) {
 }
 
 // The target the session's routine sets for this exercise, if any.
+// After a swap its sets are shared out: the first keeps what it did, the other gets
+// the rest, without the weight and cues, which were meant for the first.
 function _routineTarget(exId) {
+  const t = _fullTarget(exId);
+  const n = t && t.sets && _swaps.some(s => s.from.id === exId) ? _workSetsOf(exId).length : 0;
+  return n ? {...t, sets: Math.min(n, t.sets)} : t;
+}
+function _fullTarget(exId) {
   const item = _sessionRoutine ? _sessionRoutine.exercises.find(e => e.id === exId) : null;
-  return item ? item.target : null;
+  if (item) return item.target;
+  const swap = _swaps.find(s => s.to.id === exId);
+  const t = swap ? _fullTarget(swap.from.id) : null;
+  return t && t.sets ? {sets: Math.max(1, t.sets - _workSetsOf(swap.from.id).length), reps: t.reps,
+                        rir: t.rir, rest_sec: t.rest_sec} : null;
 }
 
 function _fmtRest(sec) {
@@ -3079,7 +3229,7 @@ function updateNewExPicker(q, exact) {
     const ql = q.toLowerCase();
     // Ranking (2026-11-04): names that start with the query, then what you
     // log most, then the Common tier, then the rest of the database.
-    const matches = exercises.filter(e => e.name.toLowerCase().includes(ql) && !(_pairing && e.id === _currentExId()))
+    const matches = exercises.filter(e => e.name.toLowerCase().includes(ql) && !(_pickFor && e.id === _currentExId()))
       .sort((a, b) =>
         (b.name.toLowerCase().startsWith(ql) - a.name.toLowerCase().startsWith(ql)) ||
         ((b.uses || 0) - (a.uses || 0)) ||
@@ -3088,9 +3238,9 @@ function updateNewExPicker(q, exact) {
       .slice(0, 40);
     renderDropdown(matches, q);
     // Offer the typed name as a new exercise unless it is one exactly.
-    // Not for a superset: a new exercise is only created with its first set.
-    updateNewExPicker(q, _pairing || exercises.find(e => e.name.toLowerCase() === ql));
-    if (_pairing && !matches.length) dropdown.innerHTML = '<div class="pick-empty">No exercises found.</div>';
+    // Not for a superset or a swap: a new exercise is only created with its first set.
+    updateNewExPicker(q, _pickFor || exercises.find(e => e.name.toLowerCase() === ql));
+    if (_pickFor && !matches.length) dropdown.innerHTML = '<div class="pick-empty">No exercises found.</div>';
   });
   input.addEventListener('keydown', function(e) {
     const items = [...dropdown.querySelectorAll('.pick-item')];
@@ -3098,7 +3248,7 @@ function updateNewExPicker(q, exact) {
       e.preventDefault();
       const el = activeIdx >= 0 ? items[activeIdx] : (items.length === 1 ? items[0] : null);
       if (el) _picked(parseInt(el.dataset.id), el.dataset.name);
-      else if (!items.length && this.value.trim() && !_pairing) useNewExercise();   // nothing matches: it's new
+      else if (!items.length && this.value.trim() && !_pickFor) useNewExercise();   // nothing matches: it's new
       return;
     }
     if (!items.length) return;
