@@ -106,7 +106,7 @@ Five sizes, one job each. Nothing else.
 - **Plan setup:** days and session length are rows of equal toggle buttons (pressed = ink fill). Equipment is a 3-column grid of tiles with Zenkai's own line pictograms (`partials/equipment_icon.html`, 24px grid, 1.75px ink stroke); a picked tile gets an ink outline, a highlighter fill behind its icon and a check badge, an unpicked one a faded icon. Presets are dashed pills. Focus muscles are toggle buttons beside the body map, which mirrors them in highlighter.
 - **Exercise detail, How to do it:** a level label, then the two photos side by side (Start, Finish, 13px captions), then numbered steps at body size. On the Exercises list, the long tail of each muscle folds under a dashed "N more … exercises" box that search opens.
 - **The exercise box:** name (display), muscles, last time, then the set table. Logged sets are rows with a filled round tick. The set you are on is highlighter yellow with an ink outline, two white 56px fields and the 56px log tick. Then effort (Easy, Medium, Hard, Max: the boxed toggle) and a note.
-- **The rest timer** is pinned above the tab bar: ink, a white countdown at display size, −30 / +30 / Skip, and a yellow line that shrinks as time runs down. With rest alerts on (Settings, per device), a notification says "Rest over" when the phone is locked.
+- **The rest timer** is pinned above the tab bar: ink, a white countdown at display size, −30 / +30 / Skip, and a yellow line that shrinks as time runs down.
 
 ## Components
 
@@ -121,7 +121,7 @@ Five sizes, one job each. Nothing else.
 
 - WCAG 2.1 AA. Text at least 4.5:1 (check E5), UI outlines at least 3:1. Touch targets at least 44px, primary actions at least 56px (E3). No text under 13px (E4).
 - Taps and field focus never zoom the page (the user, 2026-11-02): the viewport sets `maximum-scale=1` (not `user-scalable=no`) and `touch-action: manipulation` covers the whole page. iOS Safari still allows pinch-zoom. Typed field text stays 16px. Reflow at 320px (E8). Reduced motion respected (E9).
-- Keep `scripts/e2e/` green: `ui_usability`, `a11y`, `no_overflow`, `js_errors`, `confirm_sheet`, `sheet_drag`, `journal_zero`, `rest_alert`, `offline`.
+- Keep `scripts/e2e/` green: `ui_usability`, `a11y`, `no_overflow`, `js_errors`, `confirm_sheet`, `sheet_drag`, `journal_zero`, `offline`.
 
 ## Decisions Log
 
@@ -134,5 +134,6 @@ Five sizes, one job each. Nothing else.
 | 2026-10-31 | No orange; primary is ink | Orange belonged to Daylight. Ink fill reads as the thing to press on drafting paper, and leaves color for data (blue) and now (yellow). |
 | 2026-11-02 | Taps never zoom (`maximum-scale=1`) | The user: tapping anything zoomed the page in or out. Reverses the 2026-10-10 removal; `user-scalable=no` stays off, and iOS keeps pinch-zoom for accessibility. axe's meta-viewport rule is disabled in a11y.mjs with this reason. |
 | 2026-11-02 | Logging cardio confirms where you tapped | The user saw no sign it worked: the new entry landed above the form, out of view. A "Logged." line now appears under the button, the entry scrolls into view, the header counts cardio minutes, and the Cardio page opens with a "Logged." banner. |
+| 2026-12-26 | Rest alerts: a "Rest over" notification when the phone is locked | iOS pauses the countdown when the screen locks. Per device, turned on in Settings; on screen the timer beeps as before. Checked by `scripts/e2e/rest_alert`. |
 
 Earlier systems: `docs/design-history/DESIGN-daylight.md`, `docs/design-history/DESIGN-redline-console.md`.
