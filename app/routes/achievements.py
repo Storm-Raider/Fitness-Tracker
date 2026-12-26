@@ -79,7 +79,7 @@ async def _compute_earned(conn: aiosqlite.Connection, uid: int) -> dict[str, str
     now = datetime.now().isoformat(timespec="seconds")
 
     # Sets count
-    async with conn.execute("SELECT COUNT(*) AS n FROM sets WHERE user_id=?", (uid,)) as c:
+    async with conn.execute("SELECT COUNT(*) AS n FROM work_sets WHERE user_id=?", (uid,)) as c:
         n_sets = (await c.fetchone())["n"]
     if n_sets >= 1:     earned["first_set"]  = now
     if n_sets >= 100:   earned["sets_100"]   = now
@@ -90,7 +90,7 @@ async def _compute_earned(conn: aiosqlite.Connection, uid: int) -> dict[str, str
     # the lifter's bodyweight, so push-ups at 105 kg are not a "Century Lift"
     # (as pr_utils.bw_key).
     async with conn.execute(
-        "SELECT MAX(s.weight_kg) AS m FROM sets s JOIN exercises e ON e.id = s.exercise_id "
+        "SELECT MAX(s.weight_kg) AS m FROM work_sets s JOIN exercises e ON e.id = s.exercise_id "
         "WHERE s.user_id=? AND COALESCE(e.equipment, '') != 'Bodyweight'", (uid,)
     ) as c:
         max_kg = (await c.fetchone())["m"] or 0
@@ -101,14 +101,14 @@ async def _compute_earned(conn: aiosqlite.Connection, uid: int) -> dict[str, str
 
     # Max session volume
     async with conn.execute(
-        "SELECT MAX(v) AS m FROM (SELECT SUM(weight_kg*reps) AS v FROM sets WHERE user_id=? GROUP BY workout_id)",
+        "SELECT MAX(v) AS m FROM (SELECT SUM(weight_kg*reps) AS v FROM work_sets WHERE user_id=? GROUP BY workout_id)",
         (uid,),
     ) as c:
         msv = (await c.fetchone())["m"] or 0
     if msv >= 10000: earned["vol_10k"] = now
 
     # Total volume
-    async with conn.execute("SELECT SUM(weight_kg*reps) AS v FROM sets WHERE user_id=?", (uid,)) as c:
+    async with conn.execute("SELECT SUM(weight_kg*reps) AS v FROM work_sets WHERE user_id=?", (uid,)) as c:
         total_vol = (await c.fetchone())["v"] or 0
     if total_vol >=   100_000: earned["vol_100k"] = now
     if total_vol >= 1_000_000: earned["vol_1m"]   = now
@@ -148,7 +148,7 @@ async def _compute_earned(conn: aiosqlite.Connection, uid: int) -> dict[str, str
         """
         WITH sm AS (
             SELECT s.exercise_id, DATE(w.started_at) AS d, MAX(s.weight_kg) AS mk
-            FROM sets s JOIN workouts w ON w.id=s.workout_id
+            FROM work_sets s JOIN workouts w ON w.id=s.workout_id
             JOIN exercises e ON e.id = s.exercise_id
             WHERE s.user_id=? AND COALESCE(e.equipment, '') != 'Bodyweight'  -- weight is bodyweight
             GROUP BY s.exercise_id, DATE(w.started_at)
@@ -171,7 +171,7 @@ async def _compute_earned(conn: aiosqlite.Connection, uid: int) -> dict[str, str
         """
         SELECT MAX(cnt) AS m FROM (
             SELECT workout_id, COUNT(DISTINCT exercise_id) AS cnt
-            FROM sets WHERE user_id=? GROUP BY workout_id
+            FROM work_sets WHERE user_id=? GROUP BY workout_id
         )
         """,
         (uid,),

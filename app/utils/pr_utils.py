@@ -31,7 +31,7 @@ async def stalled_lifts(conn: aiosqlite.Connection, uid: int, limit: int) -> lis
                         AND  DATE(w.started_at) >= DATE('now','localtime','-84 days')
                         THEN ROUND(e1rm(s.weight_kg, s.reps), 1) END) AS prior_1rm,
                COUNT(DISTINCT DATE(w.started_at)) AS session_count
-        FROM sets s
+        FROM work_sets s
         JOIN exercises e ON e.id = s.exercise_id
         JOIN workouts w  ON w.id = s.workout_id AND w.ended_at IS NOT NULL
         WHERE s.user_id = ?
@@ -66,7 +66,7 @@ async def bodyweight_bests(
         """
         SELECT s.exercise_id, COALESCE(s.added_weight_kg, 0) AS added, s.reps,
                s.duration_seconds AS secs, DATE(w.started_at) AS day
-        FROM sets s
+        FROM work_sets s
         JOIN exercises e ON e.id = s.exercise_id
         JOIN workouts w  ON w.id = s.workout_id
         WHERE s.user_id = ? AND e.equipment = 'Bodyweight'
@@ -96,21 +96,21 @@ async def fetch_prs(conn: aiosqlite.Connection, uid: int) -> list[dict]:
         """
         WITH mx AS (
             SELECT exercise_id, MAX(weight_kg) AS pr_kg
-            FROM sets WHERE user_id = ? AND weight_kg > 0
+            FROM work_sets WHERE user_id = ? AND weight_kg > 0
             GROUP BY exercise_id
         )
         SELECT e.id,
                e.name,
                mx.pr_kg,
                ROUND(e1rm(mx.pr_kg, (
-                   SELECT s2.reps FROM sets s2
+                   SELECT s2.reps FROM work_sets s2
                    JOIN workouts w2 ON w2.id = s2.workout_id
                    WHERE s2.exercise_id = e.id AND s2.user_id = ?
                      AND s2.weight_kg = mx.pr_kg
                    ORDER BY w2.started_at DESC LIMIT 1
                )), 1) AS est_1rm,
                (SELECT DATE(w2.started_at)
-                FROM sets s2 JOIN workouts w2 ON w2.id = s2.workout_id
+                FROM work_sets s2 JOIN workouts w2 ON w2.id = s2.workout_id
                 WHERE s2.exercise_id = e.id AND s2.user_id = ?
                   AND s2.weight_kg = mx.pr_kg
                 ORDER BY w2.started_at DESC LIMIT 1
@@ -119,7 +119,7 @@ async def fetch_prs(conn: aiosqlite.Connection, uid: int) -> list[dict]:
                COUNT(s.id) AS total_sets
         FROM mx
         JOIN exercises e ON e.id = mx.exercise_id
-        JOIN sets s ON s.exercise_id = e.id AND s.user_id = ?
+        JOIN work_sets s ON s.exercise_id = e.id AND s.user_id = ?
         JOIN workouts w ON w.id = s.workout_id
         GROUP BY e.id
         ORDER BY e.name

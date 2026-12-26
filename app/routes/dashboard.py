@@ -38,7 +38,7 @@ async def dashboard(
         SELECT w.id, w.started_at, w.ended_at, w.notes,
                COUNT(s.id) AS set_count
         FROM workouts w
-        LEFT JOIN sets s ON s.workout_id = w.id AND s.user_id = ?
+        LEFT JOIN work_sets s ON s.workout_id = w.id AND s.user_id = ?
         WHERE w.user_id = ?
         GROUP BY w.id
         ORDER BY w.started_at DESC
@@ -53,7 +53,7 @@ async def dashboard(
         SELECT w.id, w.started_at, COUNT(s.id) AS set_count,
                CAST(ROUND((JULIANDAY('now','localtime') - JULIANDAY(w.started_at)) * 1440) AS INTEGER) AS elapsed_min
         FROM workouts w
-        LEFT JOIN sets s ON s.workout_id = w.id AND s.user_id = ?
+        LEFT JOIN work_sets s ON s.workout_id = w.id AND s.user_id = ?
         WHERE w.user_id = ? AND w.ended_at IS NULL
         GROUP BY w.id
         ORDER BY w.started_at DESC
@@ -102,7 +102,7 @@ async def dashboard(
     async with conn.execute(
         """
         SELECT COALESCE(SUM(s.weight_kg * s.reps), 0) AS weekly_volume
-        FROM sets s
+        FROM work_sets s
         JOIN workouts w ON w.id = s.workout_id
         WHERE s.user_id = ?
           AND DATE(w.started_at) >= DATE('now', '-6 days', 'localtime')
@@ -147,7 +147,7 @@ async def dashboard(
     weekly_goal = _gs["weekly_goal_sessions"] if _gs else None
 
     async with conn.execute(
-        "SELECT COALESCE(SUM(weight_kg * reps), 0) AS total_volume FROM sets WHERE user_id = ?",
+        "SELECT COALESCE(SUM(weight_kg * reps), 0) AS total_volume FROM work_sets WHERE user_id = ?",
         (uid,),
     ) as cur:
         total_volume = (await cur.fetchone())["total_volume"]
@@ -171,7 +171,7 @@ async def dashboard(
         """
         SELECT DATE(w.started_at) AS day,
                ROUND(SUM(s.weight_kg * s.reps), 1) AS volume_kg
-        FROM sets s
+        FROM work_sets s
         JOIN workouts w ON w.id = s.workout_id
         WHERE s.user_id = ?
           AND DATE(w.started_at) >= DATE('now', '-6 days', 'localtime')
@@ -187,7 +187,7 @@ async def dashboard(
     async with conn.execute(
         """
         SELECT COALESCE(SUM(s.weight_kg * s.reps), 0) AS volume
-        FROM sets s
+        FROM work_sets s
         JOIN workouts w ON w.id = s.workout_id
         WHERE s.user_id = ?
           AND DATE(w.started_at) >= DATE('now', '-13 days', 'localtime')
@@ -227,7 +227,7 @@ async def dashboard(
     async with conn.execute(
         """
         SELECT em.muscle, ROUND(SUM(s.weight_kg * s.reps), 1) AS volume_kg
-        FROM sets s
+        FROM work_sets s
         JOIN workouts w  ON w.id  = s.workout_id
         JOIN exercise_muscles em ON em.exercise_id = s.exercise_id AND em.is_primary = 1
         WHERE s.user_id = ?

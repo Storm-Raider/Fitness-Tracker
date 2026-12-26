@@ -32,7 +32,7 @@ async def export_page(
 async def _csv_rows(conn: aiosqlite.Connection, user_id: int) -> AsyncGenerator[str, None]:
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["date", "workout_id", "exercise_name", "reps", "weight_kg", "rpe", "notes"])
+    writer.writerow(["date", "workout_id", "exercise_name", "reps", "weight_kg", "rpe", "notes", "warmup"])
     yield buf.getvalue()
 
     cur = await conn.execute(
@@ -43,7 +43,8 @@ async def _csv_rows(conn: aiosqlite.Connection, user_id: int) -> AsyncGenerator[
                s.reps,
                s.weight_kg,
                s.rpe,
-               s.notes
+               s.notes,
+               s.is_warmup
         FROM sets s
         JOIN workouts w  ON w.id = s.workout_id
         JOIN exercises e ON e.id = s.exercise_id
@@ -59,7 +60,8 @@ async def _csv_rows(conn: aiosqlite.Connection, user_id: int) -> AsyncGenerator[
             writer.writerow([row["date"], row["workout_id"],
                              _sanitize_csv_cell(row["exercise_name"]),
                              row["reps"], row["weight_kg"], row["rpe"] or "",
-                             _sanitize_csv_cell(row["notes"] or "")])
+                             _sanitize_csv_cell(row["notes"] or ""),
+                             "yes" if row["is_warmup"] else ""])
             yield buf.getvalue()
     finally:
         await cur.close()

@@ -45,7 +45,7 @@ async def _volume(conn, uid: int, start: str, end: str) -> float:
     async with conn.execute(
         """
         SELECT COALESCE(SUM(s.weight_kg * s.reps), 0) AS v
-        FROM sets s JOIN workouts w ON w.id = s.workout_id
+        FROM work_sets s JOIN workouts w ON w.id = s.workout_id
         WHERE s.user_id = ? AND DATE(w.started_at) BETWEEN ? AND ?
         """,
         (uid, start, end),
