@@ -34,7 +34,8 @@ Open `http://<your-pi-ip>:8000`
 - **AI Coach** — Google Gemini (via the [AI Studio API](https://aistudio.google.com)) reads your training history and writes a tailored multi-day routine; pick a goal + days/week, review, and save it straight into your routines. Your training summary is sent to Google to generate the plan — see [AI Coach](#ai-coach-gemini).
 - **Stats page** — weekly volume sparkline (12 weeks), top exercises by set count, muscle coverage for the current week.
 - **Volume tracking** — live kg total per session; 7-day volume on the dashboard.
-- **Rest timer** — SVG ring countdown after each logged set. 90 s default, adjustable.
+- **Rest timer** — countdown after each logged set, adjustable.
+- **Rest alerts** — a notification when the rest ends with the phone locked. Turn it on per device in Settings; see [Rest alerts](#rest-alerts).
 - **Body metrics** — log weight, body measurements, and calories alongside workouts. Height and measurements display in cm or in — stored as cm, converted client-side per your preference.
 - **CSV export / import** — one-click download; import history from Strong.
 - **Webhooks** — HTTP POST on PR and session complete. Wire to Home Assistant or n8n.
@@ -243,6 +244,16 @@ Each user can connect their own Oura ring. Zenkai reads Oura's **daily data** (s
 **Syncing:** whenever you open a page and the last sync is over 30 minutes old (in the background), every 6 hours, and on *Sync now*. Each sync re-fetches the last 3 days, since Oura revises recent days.
 
 **Privacy:** tokens and data stay in Zenkai's (encrypted) database, except the recovery summary above, which the coach sends to Gemini; tokens are never sent to the browser or logged. Disconnect removes the tokens and, if you tick the box, the synced days. Personal access tokens no longer exist at Oura (retired December 2025), so the OAuth app is required.
+
+## Rest alerts
+
+iPhones pause a web page when the screen locks, so the countdown can't beep. With rest alerts on, Zenkai's server keeps time as well and sends a notification when the rest ends.
+
+**Turning it on:** Settings → *Rest alerts* → **Turn on**, then **Send a test** and lock the phone. It is per device. On an iPhone (iOS 16.4 or later) Zenkai has to be opened from the Home Screen. There is no server setup, but Zenkai must be opened at an **https** address (a Tailscale `https://….ts.net` name works).
+
+**What it needs:** a connection on the phone and on the Pi when the rest starts and when it ends. Without one there is no alert; the on-screen countdown still works.
+
+**Privacy:** notifications travel through the phone maker's push service (Apple, Google or Mozilla). The text (the exercise name) is encrypted for your device, so they can't read it; they do see that a message was sent and when. Nothing is stored in the database: a waiting alert lives in memory, so restarting Zenkai mid-rest loses that one. The signing key comes from `APP_SECRET`; if you change that, turn alerts on again.
 
 ## Auto-deploy on merge
 

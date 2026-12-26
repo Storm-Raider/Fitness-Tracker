@@ -135,5 +135,6 @@ Five sizes, one job each. Nothing else.
 | 2026-10-31 | No orange; primary is ink | Orange belonged to Daylight. Ink fill reads as the thing to press on drafting paper, and leaves color for data (blue) and now (yellow). |
 | 2026-11-02 | Taps never zoom (`maximum-scale=1`) | The user: tapping anything zoomed the page in or out. Reverses the 2026-10-10 removal; `user-scalable=no` stays off, and iOS keeps pinch-zoom for accessibility. axe's meta-viewport rule is disabled in a11y.mjs with this reason. |
 | 2026-11-02 | Logging cardio confirms where you tapped | The user saw no sign it worked: the new entry landed above the form, out of view. A "Logged." line now appears under the button, the entry scrolls into view, the header counts cardio minutes, and the Cardio page opens with a "Logged." banner. |
+| 2026-12-26 | Rest alerts: a "Rest over" notification when the phone is locked | iOS pauses the countdown when the screen locks. Per device, turned on in Settings; on screen the timer beeps as before. Checked by `scripts/e2e/rest_alert`. |
 
 Earlier systems: `docs/design-history/DESIGN-daylight.md`, `docs/design-history/DESIGN-redline-console.md`.

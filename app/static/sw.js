@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v0.7.0';   // 2026-12-25: a session can be reopened and logged in with no signal
+const CACHE_VERSION = 'v0.8.0';   // 2026-12-26: rest alerts (push)
 const CACHE_NAME = `fittrack-${CACHE_VERSION}`;
 // Copies of pages you have opened, so they still open with no signal. Kept
 // across worker versions; cleared whenever the login page is shown, so the
@@ -199,6 +199,38 @@ self.addEventListener('message', event => {
   event.waitUntil(warmMedia(urls).then(result => {
     if (event.source) event.source.postMessage({ type: 'warm-exercise-media-done', ...result });
   }));
+});
+
+// Rest alerts (app/routes/rest_alert.py). Every push must show a notification:
+// iOS withdraws the permission from an app that receives one silently.
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data.json(); } catch (e) {}
+  event.waitUntil(self.registration.showNotification(data.title || 'Rest over', {
+    body: data.body || '',
+    tag: 'rest',                         // a new alert replaces the last one
+    icon: '/static/icon-192.png',
+    data: { path: data.path || '/' },
+  }));
+});
+
+// Tapped: back to the session. A window already on it is only brought forward,
+// so numbers typed for the next set stay.
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const path = (event.notification.data || {}).path || '/';
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const there = windows.find(c => new URL(c.url).pathname === path);
+    if (there) return there.focus();
+    if (windows.length) {
+      try {
+        await windows[0].focus();
+        return await windows[0].navigate(path);
+      } catch (e) {}
+    }
+    return self.clients.openWindow(path);
+  })());
 });
 
 self.addEventListener('fetch', event => {

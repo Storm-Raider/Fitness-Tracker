@@ -21,6 +21,8 @@ SUITES="${E2E_SUITES:-a11y.mjs no_overflow.test.mjs js_errors.test.mjs confirm_s
         journal_zero.test.mjs sheet_drag.test.mjs coach_resume.test.mjs ui_usability.test.mjs
         warmup.test.mjs offline.test.mjs}"
 
+[ -n "${E2E_SUITES:-}" ] || SUITES="rest_alert.test.mjs $SUITES"
+
 exec 9>"$ROOT/logs/.e2e.lock"
 flock -n 9 || { echo "$(date '+%F %H:%M')  SKIP: another run is still going"; exit 0; }
 if [ -z "$NODE" ] || [ ! -x "$NODE" ]; then

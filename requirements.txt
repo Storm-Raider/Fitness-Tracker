@@ -11,6 +11,9 @@ bcrypt==5.0.0
 # slim container images may not ship it.
 tzdata==2024.2
 
+# Rest alerts: encrypts and signs Web Push notifications (app/utils/webpush.py)
+cryptography==51.0.1
+
 # Nightly workout enrichment (scripts/enrich_workouts.py)
 anthropic==0.103.1
 
