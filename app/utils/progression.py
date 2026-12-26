@@ -75,7 +75,7 @@ async def _last_two(conn: aiosqlite.Connection, uid: int, ex_ids: list[int]) -> 
     async with conn.execute(
         f"""
         SELECT s.exercise_id, s.workout_id, s.weight_kg, s.reps, s.rpe, s.notes,
-               s.added_weight_kg, s.duration_seconds
+               s.added_weight_kg, s.duration_seconds, s.is_warmup
         FROM sets s JOIN workouts w ON w.id = s.workout_id
         WHERE s.user_id = ? AND w.user_id = ? AND w.ended_at IS NOT NULL
           AND DATE(w.started_at) >= ? AND s.exercise_id IN ({marks})
@@ -83,7 +83,9 @@ async def _last_two(conn: aiosqlite.Connection, uid: int, ex_ids: list[int]) -> 
         """,
         (uid, uid, since, *ex_ids),
     ) as cur:
-        rows = [dict(r) for r in await cur.fetchall()]
+        # A warm-up doesn't count toward the rule, but pain noted on one still blocks it.
+        rows = [dict(r) for r in await cur.fetchall()
+                if not r["is_warmup"] or has_pain_words(r["notes"] or "")]
     out: dict[int, list[list[dict]]] = {}
     order: dict[int, list[int]] = {}
     for r in rows:
@@ -105,6 +107,7 @@ def _check(item: dict, kind: str, sessions: list[list[dict]]) -> dict | None:
     for sets in sessions:
         if any((s["rpe"] or 0) >= _MAX_RPE or (s["notes"] and has_pain_words(s["notes"])) for s in sets):
             return None
+    # (a warm-up is only here for its pain note, so none is left past this point)
     base = {"exercise_id": item["exercise_id"], "name": item["name"], "kind": kind, "reps": reps}
 
     if kind == "secs":

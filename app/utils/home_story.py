@@ -56,7 +56,7 @@ async def strength_story(conn: aiosqlite.Connection, uid: int, today: date | Non
     async with conn.execute(
         """
         SELECT e.id, e.name, DATE(w.started_at) AS d, MAX(e1rm(s.weight_kg, s.reps)) AS best
-        FROM sets s
+        FROM work_sets s
         JOIN workouts w ON w.id = s.workout_id
         JOIN exercises e ON e.id = s.exercise_id
         WHERE s.user_id = ? AND DATE(w.started_at) >= ? AND s.weight_kg > 0
@@ -135,7 +135,7 @@ async def next_up(conn: aiosqlite.Connection, uid: int) -> dict | None:
     if ids:
         marks = ",".join("?" * len(ids))
         async with conn.execute(
-            f"""SELECT s.exercise_id, MAX(DATE(w.started_at)) AS d FROM sets s
+            f"""SELECT s.exercise_id, MAX(DATE(w.started_at)) AS d FROM work_sets s
                 JOIN workouts w ON w.id = s.workout_id
                 WHERE s.user_id = ? AND s.exercise_id IN ({marks}) GROUP BY s.exercise_id""",
             (uid, *ids),

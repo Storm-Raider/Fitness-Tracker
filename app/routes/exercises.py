@@ -43,7 +43,7 @@ async def exercises_page(
                COUNT(DISTINCT s.id) AS uses,
                GROUP_CONCAT(DISTINCT CASE WHEN em.is_primary = 1 THEN em.muscle END) AS primary_muscles
         FROM exercises e
-        LEFT JOIN sets s ON s.exercise_id = e.id AND s.user_id = ?
+        LEFT JOIN work_sets s ON s.exercise_id = e.id AND s.user_id = ?
         LEFT JOIN exercise_muscles em ON em.exercise_id = e.id
         GROUP BY e.id, e.name, e.category
         ORDER BY e.name
@@ -87,7 +87,7 @@ async def exercises_page(
         """
         SELECT e.id, e.name, e.category, MAX(s.weight_kg) AS pr_kg,
                MAX(w.started_at) AS last_used
-        FROM sets s
+        FROM work_sets s
         JOIN exercises e ON e.id = s.exercise_id
         JOIN workouts w ON w.id = s.workout_id
         WHERE s.user_id = ?
@@ -173,7 +173,7 @@ async def exercise_offline_pack(
         add(id_of[n] for n in names if n in id_of)
 
     async with conn.execute(
-        """SELECT s.exercise_id FROM sets s JOIN workouts w ON w.id = s.workout_id
+        """SELECT s.exercise_id FROM work_sets s JOIN workouts w ON w.id = s.workout_id
            WHERE s.user_id = ? AND w.started_at >= datetime('now', 'localtime', '-90 days')
            GROUP BY s.exercise_id ORDER BY COUNT(*) DESC""", (uid,),
     ) as cur:
@@ -255,7 +255,7 @@ async def list_exercises_json(
         SELECT e.id, e.name, e.equipment, e.log_type, e.tier, em.muscle, em.is_primary,
                json_extract(e.images, '$[0]') AS thumb,
                COALESCE(json_array_length(e.instructions), 0) AS n_steps,
-               (SELECT COUNT(*) FROM sets s WHERE s.exercise_id = e.id AND s.user_id = :uid) AS uses
+               (SELECT COUNT(*) FROM work_sets s WHERE s.exercise_id = e.id AND s.user_id = :uid) AS uses
         FROM exercises e
         LEFT JOIN exercise_muscles em ON em.exercise_id = e.id
         ORDER BY e.name, em.is_primary DESC, em.muscle
@@ -269,7 +269,8 @@ async def list_exercises_json(
         if r["id"] not in _ex:
             _ex[r["id"]] = {"id": r["id"], "name": r["name"],
                             "is_bodyweight": r["equipment"] == "Bodyweight",
-                            "is_time": r["log_type"] == "time", "muscles": [],
+                            "is_time": r["log_type"] == "time",
+                            "is_barbell": r["equipment"] == "Barbell", "muscles": [],
                             "tier": r["tier"] or 1, "uses": r["uses"] or 0,
                             "thumb": r["thumb"],
                             "has_howto": bool(r["n_steps"] or r["thumb"])}
@@ -282,10 +283,10 @@ async def list_exercises_json(
     async with conn.execute(
         """
         SELECT s.exercise_id, s.weight_kg, s.reps, s.added_weight_kg, s.duration_seconds
-        FROM sets s
+        FROM work_sets s
         WHERE s.user_id = ?
           AND s.id IN (
-            SELECT MAX(id) FROM sets
+            SELECT MAX(id) FROM work_sets
             WHERE user_id = ? AND (? IS NULL OR workout_id != ?)
             GROUP BY exercise_id
           )
@@ -304,7 +305,7 @@ async def list_exercises_json(
     async with conn.execute(
         """
         SELECT exercise_id, MAX(e1rm(weight_kg, reps)) AS best
-        FROM sets
+        FROM work_sets
         WHERE user_id = ? AND weight_kg > 0 AND reps BETWEEN 1 AND 12
           AND (? IS NULL OR workout_id != ?)
         GROUP BY exercise_id
@@ -407,7 +408,7 @@ async def exercise_detail(
             DATE(w.started_at)               AS date,
             MAX(s.weight_kg)                 AS max_kg,
             (
-                SELECT s2.reps FROM sets s2
+                SELECT s2.reps FROM work_sets s2
                 JOIN workouts w2 ON w2.id = s2.workout_id
                 WHERE s2.exercise_id = s.exercise_id
                   AND s2.user_id = s.user_id
@@ -416,7 +417,7 @@ async def exercise_detail(
             )                                AS max_reps,
             COUNT(s.id)                      AS set_count,
             ROUND(SUM(s.weight_kg * s.reps), 1) AS volume_kg
-        FROM sets s
+        FROM work_sets s
         JOIN workouts w ON w.id = s.workout_id
         WHERE s.exercise_id = ? AND s.user_id = ?
         GROUP BY DATE(w.started_at)
@@ -453,7 +454,7 @@ async def exercise_detail(
             """
             SELECT DATE(w.started_at) AS day, COALESCE(s.added_weight_kg, 0) AS added,
                    s.reps, s.duration_seconds AS secs
-            FROM sets s JOIN workouts w ON w.id = s.workout_id
+            FROM work_sets s JOIN workouts w ON w.id = s.workout_id
             WHERE s.exercise_id = ? AND s.user_id = ?
             """,
             (exercise_id, uid),

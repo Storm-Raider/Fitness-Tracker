@@ -457,6 +457,12 @@ _MIGRATIONS = [
     "ALTER TABLE sets ADD COLUMN client_id TEXT",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_sets_user_client ON sets(user_id, client_id) "
     "WHERE client_id IS NOT NULL",
+    # Warm-up sets (2026-12-26): kept in the session, but not training. Anything that
+    # measures training (volume, records, set counts, suggestions, the coach) reads the
+    # view work_sets; `sets` is for the session itself, export, undo and the like.
+    # tests/test_warmup_sets.py lists which code may read `sets` directly.
+    "ALTER TABLE sets ADD COLUMN is_warmup INTEGER NOT NULL DEFAULT 0",
+    "CREATE VIEW IF NOT EXISTS work_sets AS SELECT * FROM sets WHERE is_warmup = 0",
 ]
 
 

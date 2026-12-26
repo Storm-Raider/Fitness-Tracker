@@ -70,7 +70,7 @@ async def build_profile(conn: aiosqlite.Connection, uid: int, *, fresh: bool = F
     async with conn.execute(
         """
         SELECT e.name, e.category, COUNT(*) AS sets
-        FROM sets s
+        FROM work_sets s
         JOIN exercises e ON e.id = s.exercise_id
         JOIN workouts w ON w.id = s.workout_id
         WHERE s.user_id = ?
@@ -87,7 +87,7 @@ async def build_profile(conn: aiosqlite.Connection, uid: int, *, fresh: bool = F
     async with conn.execute(
         """
         SELECT em.muscle, COUNT(*) AS sets
-        FROM sets s
+        FROM work_sets s
         JOIN exercise_muscles em ON em.exercise_id = s.exercise_id AND em.is_primary = 1
         JOIN workouts w ON w.id = s.workout_id
         WHERE s.user_id = ?
@@ -106,7 +106,7 @@ async def build_profile(conn: aiosqlite.Connection, uid: int, *, fresh: bool = F
     async with conn.execute(
         """
         SELECT e.name, MAX(ROUND(e1rm(s.weight_kg, s.reps), 1)) AS e1rm
-        FROM sets s
+        FROM work_sets s
         JOIN exercises e ON e.id = s.exercise_id
         WHERE s.user_id = ? AND s.weight_kg > 0
           AND COALESCE(e.equipment, '') != 'Bodyweight'
@@ -128,7 +128,7 @@ async def build_profile(conn: aiosqlite.Connection, uid: int, *, fresh: bool = F
                MAX(CASE WHEN s.weight_kg > 0 AND COALESCE(e.equipment, '') != 'Bodyweight'
                         THEN ROUND(e1rm(s.weight_kg, s.reps), 1) END) AS e1rm,
                MAX(COALESCE(s.added_weight_kg, 0)) AS max_added
-        FROM sets s
+        FROM work_sets s
         JOIN exercises e ON e.id = s.exercise_id
         JOIN workouts w ON w.id = s.workout_id
         WHERE s.user_id = ?
@@ -176,7 +176,7 @@ async def build_profile(conn: aiosqlite.Connection, uid: int, *, fresh: bool = F
     async with conn.execute(
         """
         SELECT COALESCE(e.equipment, 'Other') AS equipment, COUNT(*) AS n
-        FROM sets s
+        FROM work_sets s
         JOIN exercises e ON e.id = s.exercise_id
         JOIN workouts w ON w.id = s.workout_id
         WHERE s.user_id = ?
@@ -195,7 +195,7 @@ async def build_profile(conn: aiosqlite.Connection, uid: int, *, fresh: bool = F
         SELECT em.muscle,
                CAST(julianday('now','localtime') -
                     julianday(MAX(DATE(w.started_at))) AS INTEGER) AS days_ago
-        FROM sets s
+        FROM work_sets s
         JOIN workouts w ON w.id = s.workout_id
         JOIN exercise_muscles em ON em.exercise_id = s.exercise_id AND em.is_primary = 1
         WHERE s.user_id = ?
@@ -293,6 +293,7 @@ async def build_profile(conn: aiosqlite.Connection, uid: int, *, fresh: bool = F
 
     # Recent per-set comments — the athlete's own in-the-moment notes (form
     # cues, how a lift felt, pain). Previously never read by the coach at all.
+    # Warm-ups included: pain often shows there first.
     async with conn.execute(
         """
         SELECT e.name, s.notes,
@@ -315,7 +316,7 @@ async def build_profile(conn: aiosqlite.Connection, uid: int, *, fresh: bool = F
     async with conn.execute(
         """
         SELECT e.name, ROUND(AVG(s.rpe), 1) AS avg_rpe, COUNT(*) AS n
-        FROM sets s
+        FROM work_sets s
         JOIN exercises e ON e.id = s.exercise_id
         JOIN workouts w ON w.id = s.workout_id
         WHERE s.user_id = ? AND s.rpe IS NOT NULL

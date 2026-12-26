@@ -40,7 +40,7 @@ async def plan_page(
     async with conn.execute(
         """
         SELECT e.name, MAX(ROUND(e1rm(s.weight_kg, s.reps),1)) AS e1rm
-        FROM sets s
+        FROM work_sets s
         JOIN exercises e ON e.id=s.exercise_id
         WHERE s.user_id=? AND e.category NOT IN ('Cardio')
         GROUP BY s.exercise_id

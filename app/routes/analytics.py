@@ -79,7 +79,7 @@ async def analytics(
         SELECT s.exercise_id,
                DATE(w.started_at, 'weekday 0', '-6 days') AS week,
                ROUND(MAX(e1rm(s.weight_kg, s.reps)), 1) AS e1rm
-        FROM sets s
+        FROM work_sets s
         JOIN workouts w ON w.id = s.workout_id
         WHERE s.user_id = ?
           AND DATE(w.started_at) >= DATE('now','localtime','-83 days')
@@ -99,7 +99,7 @@ async def analytics(
     async with conn.execute(
         """
         SELECT s.exercise_id
-        FROM sets s
+        FROM work_sets s
         JOIN workouts w ON w.id = s.workout_id AND w.ended_at IS NOT NULL
         JOIN exercises e ON e.id = s.exercise_id
         WHERE s.user_id = ?
@@ -124,7 +124,7 @@ async def analytics(
         SELECT DATE(w.started_at, 'weekday 0', '-6 days') AS week,
                COALESCE(SUM(s.weight_kg * s.reps), 0) AS volume
         FROM workouts w
-        LEFT JOIN sets s ON s.workout_id = w.id AND s.user_id = ?
+        LEFT JOIN work_sets s ON s.workout_id = w.id AND s.user_id = ?
         WHERE w.user_id = ?
           AND DATE(w.started_at) >= DATE('now','localtime','-83 days')
         GROUP BY week ORDER BY week ASC
@@ -175,7 +175,7 @@ async def analytics(
                MAX(DATE(w.started_at)) AS last_date,
                CAST(julianday('now','localtime') -
                     julianday(MAX(DATE(w.started_at))) AS INTEGER) AS days_ago
-        FROM sets s
+        FROM work_sets s
         JOIN workouts w  ON w.id  = s.workout_id
         JOIN exercise_muscles em ON em.exercise_id = s.exercise_id AND em.is_primary = 1
         WHERE s.user_id = ?
@@ -193,7 +193,7 @@ async def analytics(
     async with conn.execute(
         """
         SELECT em.muscle, SUM(s.weight_kg * s.reps) AS volume
-        FROM sets s
+        FROM work_sets s
         JOIN workouts w ON w.id = s.workout_id AND w.user_id = ?
         JOIN exercise_muscles em ON em.exercise_id = s.exercise_id AND em.is_primary = 1
         WHERE s.user_id = ?

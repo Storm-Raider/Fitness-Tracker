@@ -70,6 +70,7 @@ class SetIn(BaseModel):
     rpe: int | None = Field(default=None, ge=1, le=10)
     # The phone's own id for the set, the same on every resend (set_queue.js).
     client_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,64}$")
+    is_warmup: bool = False   # kept in the session, left out of volume, records and suggestions
 
 
 class SessionCardioIn(BaseModel):
@@ -84,6 +85,7 @@ class SetPatch(BaseModel):
     weight_kg: float = Field(ge=0.0, le=1000.0)
     notes: str | None = Field(default=None, max_length=500)
     rpe: int | None = Field(default=None, ge=1, le=10)
+    is_warmup: bool | None = None   # not sent = as it was
 
 
 @router.get("/workouts")
@@ -125,7 +127,7 @@ async def list_workouts(
                       ORDER BY ep_s.id LIMIT 3) ep
                ) AS exercise_preview
         FROM workouts w
-        LEFT JOIN sets s ON s.workout_id = w.id AND s.user_id = ?
+        LEFT JOIN work_sets s ON s.workout_id = w.id AND s.user_id = ?
         WHERE w.user_id = ?
           AND (? IS NULL
                OR DATE(w.started_at) LIKE ?
@@ -137,7 +139,8 @@ async def list_workouts(
                      AND LOWER(eq.name) LIKE LOWER(?)
                ))
         GROUP BY w.id
-        HAVING w.ended_at IS NULL OR COUNT(s.id) > 0
+        HAVING w.ended_at IS NULL
+            OR EXISTS (SELECT 1 FROM sets a WHERE a.workout_id = w.id)         -- warm-ups included
             OR EXISTS (SELECT 1 FROM cardio_logs c WHERE c.workout_id = w.id)  -- a cardio-only session
         ORDER BY w.started_at DESC
         """,
@@ -151,7 +154,7 @@ async def list_workouts(
         # live, so the page keeps its Resume card and the start-anyway warning.
         async with conn.execute(
             """SELECT w.id, w.started_at, w.ended_at, w.notes,
-                      (SELECT COUNT(*) FROM sets s WHERE s.workout_id = w.id) AS set_count,
+                      (SELECT COUNT(*) FROM work_sets s WHERE s.workout_id = w.id) AS set_count,
                       CAST(ROUND((JULIANDAY('now','localtime') - JULIANDAY(w.started_at)) * 1440) AS INTEGER) AS elapsed_min
                FROM workouts w WHERE w.user_id = ? AND w.ended_at IS NULL
                ORDER BY w.started_at DESC LIMIT 1""",
@@ -230,7 +233,7 @@ async def get_workout(
     async with conn.execute(
         """
         SELECT s.id, s.exercise_id, e.name AS exercise_name, s.reps, s.weight_kg,
-               s.added_weight_kg, s.duration_seconds, s.notes, s.rpe, s.client_id
+               s.added_weight_kg, s.duration_seconds, s.notes, s.rpe, s.client_id, s.is_warmup
         FROM sets s
         JOIN exercises e ON e.id = s.exercise_id
         WHERE s.workout_id = ? AND s.user_id = ?
@@ -253,7 +256,7 @@ async def get_workout(
     ) as cur:
         cardio_logs = [dict(r) for r in await cur.fetchall()]
 
-    session_volume = sum(s["weight_kg"] * s["reps"] for s in sets)
+    session_volume = sum(s["weight_kg"] * s["reps"] for s in sets if not s["is_warmup"])
     is_finished = row["ended_at"] is not None
     duration_min = None
     if is_finished:
@@ -328,6 +331,7 @@ async def get_workout(
     return templates.TemplateResponse(request, "workout_form.html", {
         "workout": dict(row),
         "sets": sets,
+        "work_set_count": sum(1 for s in sets if not s["is_warmup"]),
         "cardio_logs": cardio_logs,
         "session_volume": session_volume,
         "user": dict(current_user),
@@ -399,7 +403,7 @@ async def add_set(
             resent_id = _sent["id"] if _sent else None
 
         async with conn.execute(
-            "SELECT MAX(weight_kg) AS max_kg FROM sets WHERE exercise_id = ? AND user_id = ? "
+            "SELECT MAX(weight_kg) AS max_kg FROM work_sets WHERE exercise_id = ? AND user_id = ? "
             "AND id IS NOT ?",
             (body.exercise_id, uid, resent_id),
         ) as cur:
@@ -413,7 +417,7 @@ async def add_set(
         prior_bw_best = None
         if body.added_weight_kg is not None and body.duration_seconds is None:
             async with conn.execute(
-                "SELECT MAX(COALESCE(added_weight_kg, 0) * 10000 + reps) AS k FROM sets "
+                "SELECT MAX(COALESCE(added_weight_kg, 0) * 10000 + reps) AS k FROM work_sets "
                 "WHERE exercise_id = ? AND user_id = ? AND added_weight_kg IS NOT NULL "
                 "AND duration_seconds IS NULL AND id IS NOT ?",
                 (body.exercise_id, uid, resent_id),
@@ -429,21 +433,25 @@ async def add_set(
         if resent_id is not None:
             set_id = resent_id
             await conn.execute(
-                "UPDATE sets SET reps = ?, weight_kg = ?, notes = ?, rpe = ? WHERE id = ? AND user_id = ?",
-                (reps_to_store, body.weight_kg, body.notes, body.rpe, set_id, uid),
+                "UPDATE sets SET reps = ?, weight_kg = ?, notes = ?, rpe = ?, is_warmup = ? "
+                "WHERE id = ? AND user_id = ?",
+                (reps_to_store, body.weight_kg, body.notes, body.rpe, body.is_warmup, set_id, uid),
             )
         else:
             async with conn.execute(
                 "INSERT INTO sets(workout_id, exercise_id, reps, weight_kg, added_weight_kg, "
-                "duration_seconds, notes, rpe, user_id, client_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "duration_seconds, notes, rpe, user_id, client_id, is_warmup) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (workout_id, body.exercise_id, reps_to_store, body.weight_kg, body.added_weight_kg,
-                 body.duration_seconds, body.notes, body.rpe, uid, body.client_id),
+                 body.duration_seconds, body.notes, body.rpe, uid, body.client_id, body.is_warmup),
             ) as cur:
                 set_id = cur.lastrowid
 
-    # No weight-PR for timed holds — their progression is duration, not load.
-    if body.added_weight_kg is not None and not is_time:
+    # No weight-PR for timed holds — their progression is duration, not load —
+    # and none for a warm-up.
+    if body.is_warmup:
+        is_pr = False
+    elif body.added_weight_kg is not None and not is_time:
         is_pr = prior_bw_best is None or body.added_weight_kg * 10000 + body.reps > prior_bw_best
     else:
         is_pr = (not is_time) and (prior_max is None or body.weight_kg > prior_max)
@@ -508,7 +516,7 @@ async def finish_workout(
         """
         SELECT COUNT(*)                          AS set_count,
                COALESCE(SUM(weight_kg * reps),0) AS volume_kg
-        FROM sets WHERE workout_id = ? AND user_id = ?
+        FROM work_sets WHERE workout_id = ? AND user_id = ?
         """,
         (workout_id, uid),
     ) as cur:
@@ -626,7 +634,7 @@ async def patch_set(
 ):
     uid = current_user["id"]
     async with conn.execute(
-        "SELECT id, reps, weight_kg, added_weight_kg, duration_seconds FROM sets "
+        "SELECT id, reps, weight_kg, added_weight_kg, duration_seconds, is_warmup FROM sets "
         "WHERE id = ? AND workout_id = ? AND user_id = ?",
         (set_id, workout_id, uid),
     ) as cur:
@@ -639,14 +647,16 @@ async def patch_set(
         # bodyweight + load) keeps its numbers: only RPE and the note change.
         # Overwriting them turned a plank into 80 kg x 1 of volume.
         reps, weight_kg = existing["reps"], existing["weight_kg"]
+    is_warmup = bool(existing["is_warmup"]) if body.is_warmup is None else body.is_warmup
     await conn.execute(
-        "UPDATE sets SET reps = ?, weight_kg = ?, notes = ?, rpe = ? WHERE id = ? AND user_id = ?",
-        (reps, weight_kg, body.notes, body.rpe, set_id, uid),
+        "UPDATE sets SET reps = ?, weight_kg = ?, notes = ?, rpe = ?, is_warmup = ? "
+        "WHERE id = ? AND user_id = ?",
+        (reps, weight_kg, body.notes, body.rpe, is_warmup, set_id, uid),
     )
     await conn.commit()
     return JSONResponse({
         "id": set_id, "reps": reps, "weight_kg": weight_kg,
-        "notes": body.notes, "rpe": body.rpe,
+        "notes": body.notes, "rpe": body.rpe, "is_warmup": is_warmup,
     })
 
 

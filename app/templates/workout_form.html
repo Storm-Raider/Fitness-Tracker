@@ -372,6 +372,7 @@
   cursor: pointer;
 }
 .cur-del-btn:hover { border-color: var(--danger); background: var(--danger-dim); }
+.cur-edit-actions { flex-basis: 100%; }
 .cur-edit-note { flex-basis: 100%; font-size: var(--t-body); color: var(--muted); }
 .cur-edit-extra { display: flex; gap: 0.4rem; flex-basis: 100%; min-width: 0; }
 .cur-edit-extra select { flex: 0 0 6.5rem; min-height: 48px; padding: 0 0.6rem; }
@@ -442,6 +443,29 @@
 .log-btn svg { width: 26px; height: 26px; stroke: currentColor; stroke-width: 3; fill: none; }
 .log-btn:hover { background: var(--primary-hover); }
 .log-btn:active { transform: scale(0.94); }
+
+/* Warm-up: one on/off button, here for the next set and in a logged set's editor.
+   On is an ink fill, as every toggle (DESIGN.md). */
+.warm-row { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.6rem; }
+.warm-btn {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 1.5px solid var(--text);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--t-body);
+  font-weight: 600;
+  cursor: pointer;
+}
+.warm-btn[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+/* The tick tells it from an ink action button beside it (Save). */
+.warm-btn[aria-pressed="true"]::before { content: "✓ " / ""; }
+.warm-hint { min-width: 0; font-size: var(--t-label); color: var(--muted); }
+.cur-edit-actions .warm-btn { margin-right: auto; min-height: 48px; }
+.cur-row.is-warmup .cur-val { color: var(--muted); }
 
 /* After a set: jump to the next planned exercise */
 .next-ex-btn {
@@ -818,6 +842,9 @@
 .ex-group .set-row { counter-increment: setn; background: var(--surface-2); border-radius: var(--radius); padding: 0 6px; margin-top: 4px; }
 .ex-group .set-main { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 6px; padding: 0; }
 .ex-group .set-main::before { content: counter(setn); color: var(--muted); font-size: var(--t-body); text-align: center; }
+.ex-group .set-row.is-warmup { counter-increment: none; }
+.ex-group .set-row.is-warmup .set-main::before { content: "W"; }
+.ex-group .set-row.is-warmup .set-metric, .ex-group .set-row.is-warmup .set-metric span { color: var(--muted); }
 .ex-group .set-metric { font-family: var(--f-display); font-weight: 700; font-size: var(--t-data); color: var(--text); }
 .ex-group .set-metric .weight-display, .ex-group .set-metric .set-reps { font-size: inherit; font-weight: inherit; }
 
@@ -943,7 +970,7 @@
 {%- endmacro -%}
 
 {%- macro set_row(s) -%}
-<div class="set-row" id="set-{{ s.id }}" data-exercise-id="{{ s.exercise_id }}"
+<div class="set-row{% if s.is_warmup %} is-warmup{% endif %}" id="set-{{ s.id }}" data-exercise-id="{{ s.exercise_id }}"
      data-kg="{{ s.weight_kg }}" data-reps="{{ s.reps }}"
      data-rpe="{{ s.rpe or '' }}" data-notes="{{ s.notes or '' }}"
      {% if s.duration_seconds is not none or s.added_weight_kg is not none %}data-fixed="1"{% endif %}>
@@ -953,7 +980,7 @@
     <button type="button" class="set-main" onclick="startEdit({{ s.id }})">
       <span class="set-name">{{ s.exercise_name }}</span>
       <span class="set-detail" id="detail-{{ s.id }}">
-        <span class="set-metric">{{ set_metric(s) }}</span>{% if s.rpe %} · {{ 'Easy' if s.rpe <= 5 else ('Medium' if s.rpe <= 7 else ('Hard' if s.rpe <= 9 else 'Max')) }} effort{% endif %}{% if s.notes %} · {{ s.notes }}{% endif %}
+        <span class="set-metric">{{ set_metric(s) }}</span>{% if s.is_warmup %} · Warm-up{% endif %}{% if s.rpe %} · {{ 'Easy' if s.rpe <= 5 else ('Medium' if s.rpe <= 7 else ('Hard' if s.rpe <= 9 else 'Max')) }} effort{% endif %}{% if s.notes %} · {{ s.notes }}{% endif %}
       </span>
       <span class="sr-only">, edit set</span>
     </button>
@@ -1002,7 +1029,7 @@
       <span class="session-live-dot" aria-hidden="true"></span>
       <span class="num" id="elapsed-clock"></span>
       <span aria-hidden="true">·</span>
-      <span><span class="num" id="meta-sets">{{ sets|length }}</span> <span id="meta-sets-lbl">set{{ 's' if sets|length != 1 else '' }}</span></span>
+      <span><span class="num" id="meta-sets">{{ work_set_count }}</span> <span id="meta-sets-lbl">set{{ 's' if work_set_count != 1 else '' }}</span></span>
       <span aria-hidden="true">·</span>
       <span class="num" id="session-volume">{{ "{:,.0f}".format(session_volume) }} kg</span>
       <span id="meta-cardio" class="meta-cardio"{% if not cardio_logs %} hidden{% endif %}><span class="num" id="meta-cardio-min">{{ cardio_logs | sum(attribute='duration_minutes') | int }}</span> min cardio</span>
@@ -1036,7 +1063,7 @@
     <div class="finish-stat-lbl">minutes</div>
   </div>
   <div>
-    <div class="finish-stat-val" id="finish-sets">{{ sets|length }}</div>
+    <div class="finish-stat-val" id="finish-sets">{{ work_set_count }}</div>
     <div class="finish-stat-lbl">sets</div>
   </div>
   <div>
@@ -1256,9 +1283,13 @@ document.getElementById('tpl-name-input')?.addEventListener('keydown', e => { if
                inputmode="numeric" enterkeyhint="done" autocomplete="off" aria-describedby="reps-label">
         <label id="reps-label" for="reps-input">Reps</label>
       </div>
-      <button class="log-btn" onclick="logSet()" aria-label="Log set">
+      <button class="log-btn" id="log-btn" onclick="logSet()" aria-label="Log set">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
       </button>
+    </div>
+    <div class="warm-row">
+      <button type="button" class="warm-btn" id="warm-btn" aria-pressed="false" aria-describedby="warm-hint" onclick="toggleWarmup()">Warm-up</button>
+      <span class="warm-hint" id="warm-hint"></span>
     </div>
     <button type="button" class="next-ex-btn" id="next-ex-btn" onclick="goNextExercise()">
       <span id="next-ex-label">Next exercise</span>
@@ -1504,7 +1535,7 @@ let selectedMuscleGroup = '';
 
 // ── This session's sets: the one source of truth for the active view ──────
 // Each: {id, exercise_id, exercise_name, reps, weight_kg, added_weight_kg,
-//        duration_seconds, notes, rpe}. Ordered by id (= logging order).
+//        duration_seconds, notes, rpe, is_warmup}. Ordered by id (= logging order).
 // client_id: the id this phone gave the set. A set the server hasn't confirmed
 // has that as its id too, plus `unsent` (static/set_queue.js holds it).
 const SESSION_SETS = {{ sets | tojson }};
@@ -1519,13 +1550,15 @@ function _unsentSet(q) {
   return {...q.body, reps: q.body.duration_seconds != null ? 0 : q.body.reps,
           id: q.cid, client_id: q.cid, exercise_name: q.name, unsent: true, waiting: false};
 }
+// A warm-up stays in the list but isn't training: no volume, no set count.
+function _volumeOf(s) { return s.is_warmup ? 0 : s.weight_kg * s.reps; }
 const setVolumes   = {};   // set id -> kg volume (read by the muscle panel)
 const setExercises = {};   // set id -> {id, name}
 let sessionVolume  = 0;
 SESSION_SETS.forEach(s => {
-  setVolumes[s.id]   = s.weight_kg * s.reps;
+  setVolumes[s.id]   = _volumeOf(s);
   setExercises[s.id] = {id: s.exercise_id, name: s.exercise_name};
-  sessionVolume     += s.weight_kg * s.reps;
+  sessionVolume     += _volumeOf(s);
 });
 const _prSetIds = new Set();
 
@@ -1572,9 +1605,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // Header: "12m · 9 sets · 1,440 kg"
 function updateSessionMeta() {
-  const n = SESSION_SETS.length;
+  const n = SESSION_SETS.filter(s => !s.is_warmup).length;
   const ouraLine = document.getElementById('session-oura');
-  if (ouraLine) ouraLine.hidden = n > 0;
+  if (ouraLine) ouraLine.hidden = SESSION_SETS.length > 0;
   const nEl = document.getElementById('meta-sets');
   if (nEl) nEl.textContent = n;
   const lbl = document.getElementById('meta-sets-lbl');
@@ -1585,6 +1618,7 @@ function updateSessionMeta() {
 
 function _currentExId() { return parseInt(document.getElementById('exercise-id').value) || null; }
 function _setsOf(exId) { return SESSION_SETS.filter(s => s.exercise_id === exId); }
+function _workSetsOf(exId) { return _setsOf(exId).filter(s => !s.is_warmup); }
 
 // ── Exercise strip ─────────────────────────────────────────────
 // Planned exercises in plan order, then anything else logged, in logging order.
@@ -1607,7 +1641,7 @@ function renderStrip() {
   const items = _stripItems();
   if (!items.length) return;   // an empty session: the card's "Choose exercise" is enough
   items.forEach(it => {
-    const n = _setsOf(it.id).length;
+    const n = _workSetsOf(it.id).length;
     const t = _routineTarget(it.id);
     const b = document.createElement('button');
     b.type = 'button';
@@ -1646,13 +1680,13 @@ function _nextPlanned() {
   const cur = _currentExId();
   const idx = _planned.findIndex(p => p.id === cur);
   const after = idx >= 0 ? _planned.slice(idx + 1).concat(_planned.slice(0, idx)) : _planned;
-  return after.find(p => p.id !== cur && !_setsOf(p.id).length) || null;
+  return after.find(p => p.id !== cur && !_workSetsOf(p.id).length) || null;
 }
 function _updateNextBtn() {
   const btn = document.getElementById('next-ex-btn');
   if (!btn) return;
   const cur = _currentExId();
-  const next = cur && _setsOf(cur).length ? _nextPlanned() : null;
+  const next = cur && _workSetsOf(cur).length ? _nextPlanned() : null;
   btn.style.display = next ? 'flex' : 'none';
   if (next) document.getElementById('next-ex-label').textContent = `Next: ${next.name}`;
 }
@@ -1671,10 +1705,11 @@ function renderCurrentSets(justId) {
   const rows = exId ? _setsOf(exId) : [];
   const unit = getAppUnit();
   box.textContent = '';
-  rows.forEach((s, i) => {
+  let nWork = 0;
+  rows.forEach(s => {
     const id = String(s.id);
     const row = document.createElement('div');
-    row.className = 'cur-row' + (_prSetIds.has(id) ? ' is-pr' : '') + (s.unsent && s.waiting ? ' is-unsent' : '') + (id === String(justId) ? ' just' : '')
+    row.className = 'cur-row' + (_prSetIds.has(id) ? ' is-pr' : '') + (s.is_warmup ? ' is-warmup' : '') + (s.unsent && s.waiting ? ' is-unsent' : '') + (id === String(justId) ? ' just' : '')
       + (s.id === _editingSetId ? ' is-editing' : '');
     row.id = 'cur-' + id;
     row.setAttribute('role', 'listitem');
@@ -1685,11 +1720,11 @@ function renderCurrentSets(justId) {
     // The button's name is its visible text plus screen-reader words, never a
     // separate aria-label: Voice Control users say what they see (WCAG 2.5.3).
     const pre = document.createElement('span'); pre.className = 'sr-only'; pre.textContent = 'Set ';
-    const n = document.createElement('span'); n.className = 'cur-n'; n.textContent = i + 1;
+    const n = document.createElement('span'); n.className = 'cur-n'; n.textContent = s.is_warmup ? 'W' : ++nWork;
     const v = document.createElement('span'); v.className = 'cur-val'; v.textContent = _setLabel(s, unit);
     // Before effort and note: a long line is cut at the end.
     if (s.unsent && s.waiting) { const tag = document.createElement('span'); tag.className = 'cur-tag'; tag.textContent = 'On phone'; v.appendChild(tag); }
-    const sub = [s.rpe ? `${effortLabel(s.rpe)} effort` : '', s.notes || ''].filter(Boolean).join(' · ');
+    const sub = [s.is_warmup ? 'Warm-up' : '', s.rpe ? `${effortLabel(s.rpe)} effort` : '', s.notes || ''].filter(Boolean).join(' · ');
     if (sub) { const r = document.createElement('span'); r.className = 'cur-sub'; r.textContent = sub; v.appendChild(r); }
     if (_prSetIds.has(id)) { const tag = document.createElement('span'); tag.className = 'cur-tag'; tag.textContent = 'Best ever'; v.appendChild(tag); }
     const t = document.createElement('span'); t.className = 'cur-tick'; t.innerHTML = _TICK_SVG;
@@ -1703,12 +1738,78 @@ function renderCurrentSets(justId) {
     _attachSwipe(row, () => deleteSet(s.id));
     box.appendChild(row);
   });
-  const nEl = document.getElementById('active-set-n');
-  if (nEl) nEl.textContent = rows.length + 1;
-  // The +2.5 kg / +1 rep shortcuts are for the first set; after it, the tick repeats.
+  // The +2.5 kg / +1 rep shortcuts are for the first working set; after it, the tick repeats.
   const chips = document.getElementById('overload-chips');
-  if (chips) chips.style.display = !rows.length && chips.childElementCount ? 'flex' : 'none';
+  if (chips) chips.style.display = !nWork && !_warm && chips.childElementCount ? 'flex' : 'none';
+  _drawWarmup();
   _updateNextBtn();
+}
+
+// ── Warm-up sets ──────────────────────────────────────────────
+// One button. On, the next set is saved as a warm-up. Pressed before the first
+// working set with a weight in the field, it also fills in steps up to that
+// weight, one after each logged set, then puts the working set back and turns
+// itself off. Without steps it covers one set: left on, it would quietly keep
+// working sets out of the records.
+let _warm = null;   // null = off, else {w, r: the working set's fields, steps: still to do}
+
+// Steps up to a working weight, all in the unit on screen: [[weight, reps], …].
+// Heavy sets get three, light ones fewer; nothing under an empty bar.
+function warmupSteps(work, unit, barbell) {
+  const lbs = unit === 'lbs', step = lbs ? 5 : 2.5, bar = barbell ? (lbs ? 45 : 20) : 0;
+  const plan = work < (lbs ? 65 : 30) ? [[0.5, 8]]
+    : work < (lbs ? 135 : 60) ? [[0.5, 8], [0.75, 4]]
+    : [[0.4, 8], [0.6, 5], [0.8, 3]];
+  const out = [];
+  plan.forEach(([share, reps]) => {
+    const w = Math.max(bar, Math.round(work * share / step) * step);
+    if (w > (out.length ? out[out.length - 1][0] : 0) && w < work) out.push([w, reps]);
+  });
+  return out;
+}
+// The steps above the heaviest warm-up already logged here, so a reload or a
+// weight changed by hand carries on from the right place.
+function _warmupLeft(work) {
+  const exId = _currentExId(), unit = getAppUnit();
+  if (_bwMode || _timeMode || !(work > 0) || (exId && _workSetsOf(exId).length)) return [];
+  const ex = exercises.find(e => e.id === exId);
+  const done = Math.max(0, ...(exId ? _setsOf(exId) : []).map(s => unit === 'lbs' ? s.weight_kg * 2.2046 : s.weight_kg));
+  return warmupSteps(work, unit, !!(ex && ex.is_barbell)).filter(([w]) => w > done + 0.1);
+}
+function _setFields(w, r) {
+  document.getElementById('weight-input').value = w;
+  document.getElementById('reps-input').value = r;
+}
+function toggleWarmup() {
+  if (_warm) {
+    if (_warm.steps.length) _setFields(_warm.w, _warm.r);
+    _warm = null;
+  } else {
+    const wIn = document.getElementById('weight-input');
+    _warm = {w: wIn.value, r: document.getElementById('reps-input').value, steps: _warmupLeft(_num(wIn))};
+    if (_warm.steps.length) _setFields(..._warm.steps[0]);
+  }
+  _redrawSets();
+  _drawWarmup();
+}
+// A warm-up was just logged: on to the next step, or back to the working set.
+function _warmupLogged() {
+  const guided = _warm.steps.length > 0;
+  const steps = guided ? _warmupLeft(_num({value: _warm.w})) : [];
+  if (steps.length) { _warm.steps = steps; _setFields(...steps[0]); return; }
+  if (guided) _setFields(_warm.w, _warm.r);
+  _warm = null;
+}
+function _drawWarmup() {
+  const btn = document.getElementById('warm-btn');
+  if (!btn) return;
+  btn.setAttribute('aria-pressed', _warm ? 'true' : 'false');
+  document.getElementById('active-set-n').textContent = _warm ? 'W' : _workSetsOf(_currentExId()).length + 1;
+  document.getElementById('log-btn').setAttribute('aria-label', _warm ? 'Log warm-up set' : 'Log set');
+  const n = _warm ? _warm.steps.length : 0;
+  document.getElementById('warm-hint').textContent = !_warm ? ''
+    : n ? `Next: ${_warm.steps.map(([w, r]) => `${w} × ${r}`).join(', ')}, then your ${_warm.w}\u00a0${getAppUnit()}.`
+    : "This set won't count toward volume or records.";
 }
 
 function toggleCurEdit(id) {
@@ -1755,23 +1856,29 @@ function _curEditor(s) {
     box.appendChild(extra);
   } else {
     const note = document.createElement('div'); note.className = 'cur-edit-note';
-    note.textContent = 'To change a hold or bodyweight set, delete it and log it again.';
+    note.textContent = 'To change the numbers of a hold or bodyweight set, delete it and log it again.';
     box.appendChild(note);
   }
   const actions = document.createElement('div'); actions.className = 'cur-edit-actions';
+  const warm = document.createElement('button');
+  warm.type = 'button'; warm.className = 'warm-btn'; warm.textContent = 'Warm-up';
+  warm.setAttribute('aria-pressed', s.is_warmup ? 'true' : 'false');
+  warm.addEventListener('click', () => _flipPressed(warm));
+  actions.appendChild(warm);
   const del = document.createElement('button');
   del.type = 'button'; del.className = 'cur-del-btn'; del.setAttribute('aria-label', 'Delete set');
   del.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
   del.addEventListener('click', () => deleteSet(s.id));
   actions.appendChild(del);
-  if (simple) {
-    const save = document.createElement('button');
-    save.type = 'button'; save.className = 'btn btn-primary'; save.textContent = 'Save';
-    save.addEventListener('click', () => saveCurEdit(s.id));
-    actions.appendChild(save);
-  }
+  const save = document.createElement('button');
+  save.type = 'button'; save.className = 'btn btn-primary'; save.textContent = 'Save';
+  save.addEventListener('click', () => saveCurEdit(s.id));
+  actions.appendChild(save);
   box.appendChild(actions);
   return box;
+}
+function _flipPressed(btn) {
+  btn.setAttribute('aria-pressed', btn.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
 }
 
 async function saveCurEdit(id) {
@@ -1779,16 +1886,17 @@ async function saveCurEdit(id) {
   const row = document.getElementById('cur-' + id);
   if (!s || !row) return;
   const unit = getAppUnit();
-  const wInput = row.querySelector('.cur-edit-w');
-  const displayW = _num(wInput);
-  const reps = Math.round(_num(row.querySelector('.cur-edit-r')));
+  const wInput = row.querySelector('.cur-edit-w');   // none for a hold or bodyweight set: its numbers stay
+  const displayW = wInput ? _num(wInput) : s.weight_kg;
+  const reps = wInput ? Math.round(_num(row.querySelector('.cur-edit-r'))) : (s.reps || 1);
   if (!(displayW >= 0) || !(reps >= 1)) { showErr(reps >= 1 ? 'Enter a valid weight.' : 'Enter at least 1 rep.'); return; }
   // An untouched weight keeps its exact kg (lbs rounding made 100 kg 100.018 kg).
-  const weightKg = wInput.value.trim() === wInput.dataset.shown ? s.weight_kg
+  const weightKg = !wInput || wInput.value.trim() === wInput.dataset.shown ? s.weight_kg
     : (unit === 'lbs' ? displayW / 2.2046 : displayW);
-  const rpe = parseInt(row.querySelector('.cur-edit-rpe')?.value) || null;
-  const notes = (row.querySelector('.cur-edit-notes')?.value || '').trim() || null;
-  if (s.unsent && SetQueue.edit(s.client_id, {reps, weight_kg: weightKg, notes, rpe})) {
+  const rpe = wInput ? parseInt(row.querySelector('.cur-edit-rpe').value) || null : s.rpe;
+  const notes = wInput ? row.querySelector('.cur-edit-notes').value.trim() || null : s.notes;
+  const is_warmup = row.querySelector('.cur-edit .warm-btn').getAttribute('aria-pressed') === 'true';
+  if (s.unsent && SetQueue.edit(s.client_id, {reps, weight_kg: weightKg, notes, rpe, is_warmup})) {
     SetQueue.sync();
   } else {
     let resp;
@@ -1796,18 +1904,21 @@ async function saveCurEdit(id) {
       resp = await fetch(`/workouts/${WORKOUT_ID}/sets/${id}`, {
         method: 'PATCH',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({reps, weight_kg: weightKg, notes, rpe}),
+        body: JSON.stringify({reps, weight_kg: weightKg, notes, rpe, is_warmup}),
       });
     } catch (e) { showErr(_offlineMsg("the change wasn't saved")); return; }
     if (!resp.ok) { showErr('Failed to save — try again.'); return; }
     _refreshOfflineCopy();
   }
-  sessionVolume += weightKg * reps - (setVolumes[id] || 0);
-  setVolumes[id] = weightKg * reps;
-  s.weight_kg = weightKg; s.reps = reps; s.rpe = rpe; s.notes = notes;
+  if (wInput) { s.weight_kg = weightKg; s.reps = reps; }
+  s.rpe = rpe; s.notes = notes; s.is_warmup = is_warmup;
+  if (is_warmup) _prSetIds.delete(String(s.id));
+  sessionVolume += _volumeOf(s) - (setVolumes[s.id] || 0);
+  setVolumes[s.id] = _volumeOf(s);
   _editingSetId = null;
   updateSessionMeta();
-  renderCurrentSets(id);
+  renderCurrentSets(s.id);
+  renderStrip();
   if (window._mmapRefresh) window._mmapRefresh();
   window.announce(`Set updated: ${_setLabel(s, unit)}`);
 }
@@ -1874,12 +1985,14 @@ window.addEventListener('unitchange', function(e) {
   const label   = document.getElementById('weight-label');
   if (label) label.textContent = (_bwMode ? 'Added (' : 'Weight (') + unit + ')';
   const input = document.getElementById('weight-input');
+  if (_warm && _warm.steps.length && oldUnit !== unit) _setFields(_warm.w, _warm.r);
   if (input && oldUnit !== unit && input.value !== '') {
     const val = _num(input) || 0;
     input.value = unit === 'lbs'
       ? Math.round(val * 2.2046 * 10) / 10
       : Math.round(val / 2.2046 * 10) / 10;
   }
+  if (_warm && oldUnit !== unit) { _warm = null; }   // the steps were in the other unit's plates
   updateBwHint();
   updateSessionMeta();
   const ex = exercises.find(x => x.id === _currentExId());
@@ -2372,7 +2485,7 @@ async function loadExercises() {
   _resumePicked = true;
   await initRepeatMode();
 }
-function _nextPlannedFromStart() { return _planned.find(p => !_setsOf(p.id).length) || null; }
+function _nextPlannedFromStart() { return _planned.find(p => !_workSetsOf(p.id).length) || null; }
 let _resumePicked = false;
 {% if not is_finished %}
 loadExercises().then(loadRoutines).then(() => {
@@ -2587,6 +2700,7 @@ let _newExMuscleChosen = '';   // the muscle tagged on a new exercise, sent with
 
 function applyExerciseSelection(ex) {
   _editingSetId = null;
+  _warm = null;
   _currentExName = ex ? ex.name : '';
   _newExMuscleChosen = ex && ex.isNew ? (ex.muscle || '') : '';
   const errEl = document.getElementById('log-error');
@@ -2600,10 +2714,10 @@ function applyExerciseSelection(ex) {
   if (ex) {
     document.getElementById('exercise-id').value = ex.isNew ? '' : ex.id;
     _showLastTime(ex);
-    // Prefill: this session's last set of it, else the last time it was done,
+    // Prefill: this session's last working set of it, else the last time it was done,
     // else blank (a carried-over number from another exercise is a trap).
     const unit = getAppUnit();
-    const mine = ex.isNew ? [] : _setsOf(ex.id);
+    const mine = ex.isNew ? [] : _workSetsOf(ex.id);
     const src = mine.length ? mine[mine.length - 1] : (lastSets[String(ex.id)] || null);
     const toUnit = kg => unit === 'lbs' ? Math.round(kg * 2.2046 * 10) / 10 : kg;
     if (_bwMode) {
@@ -2929,23 +3043,26 @@ async function _logSet(exerciseName, exerciseId) {
   const rpeRaw        = document.getElementById('rpe-select').value;
   const rpe           = rpeRaw ? parseInt(rpeRaw) : null;
   // First time ever on this exercise: the server calls it a record; don't celebrate that.
-  const firstEver = !lastSets[String(exerciseId)] && !_setsOf(exerciseId).length;
+  const firstEver = !lastSets[String(exerciseId)] && !_workSetsOf(exerciseId).length;
+  const isWarmup = !!_warm;
 
   // On the phone first, then to the server; the row shows at once either way.
   const queued = SetQueue.add({
     workout_id: WORKOUT_ID, name: exerciseName, first_ever: firstEver,
     body: {exercise_id: exerciseId, reps, weight_kg: weightKg, added_weight_kg: addedKg,
-           duration_seconds: durationSeconds, notes, rpe},
+           duration_seconds: durationSeconds, notes, rpe, is_warmup: isWarmup},
   });
 
-  startTimer((_routineTarget(exerciseId) || {}).rest_sec);
+  // Between warm-ups a minute is enough, however long the working sets rest.
+  const rest = (_routineTarget(exerciseId) || {}).rest_sec;
+  startTimer(isWarmup ? Math.min(60, rest || _timerDefault()) : rest);
 
   const stored = _unsentSet(queued);
   // With no answer shortly (or sending already stopped), say where the set is.
   if (SetQueue.stalled()) stored.waiting = true;
   else setTimeout(() => _markWaiting([stored]), 1500);
   SESSION_SETS.push(stored);
-  const setVol = stored.weight_kg * stored.reps;   // holds store 0 reps: no kg-volume
+  const setVol = _volumeOf(stored);   // holds store 0 reps: no kg-volume
   setVolumes[stored.id]   = setVol;
   setExercises[stored.id] = {id: exerciseId, name: exerciseName};
   sessionVolume += setVol;
@@ -2953,10 +3070,11 @@ async function _logSet(exerciseName, exerciseId) {
   document.getElementById('notes-input').value = '';
   clearRpe();
   _editingSetId = null;
+  if (isWarmup) _warmupLogged();
   updateSessionMeta();
   renderCurrentSets(stored.id);
   renderStrip();
-  window.announce(`Set logged: ${exerciseName}, ${_timeMode ? _fmtDuration(durationSeconds) : `${fieldVal} ${unit} × ${reps}`}`);
+  window.announce(`${isWarmup ? 'Warm-up' : 'Set'} logged: ${exerciseName}, ${_timeMode ? _fmtDuration(durationSeconds) : `${fieldVal} ${unit} × ${reps}`}`);
   if (window._mmapRefresh) window._mmapRefresh();
   SetQueue.sync();
 }
@@ -3042,9 +3160,10 @@ function _makeGroupHdr(exerciseId, exerciseName) {
 }
 
 function _updateGroupBadge(group) {
-  const n = group.querySelectorAll('.set-row[id^="set-"]').length;
+  const w = group.querySelectorAll('.set-row.is-warmup').length;
+  const n = group.querySelectorAll('.set-row[id^="set-"]').length - w;
   const badge = group.querySelector('.ex-group-badge');
-  if (badge) badge.textContent = n + ' set' + (n !== 1 ? 's' : '');
+  if (badge) badge.textContent = n + ' set' + (n !== 1 ? 's' : '') + (w ? ` + ${w} warm-up` : '');
 }
 
 function regroupSets() {
@@ -3102,13 +3221,14 @@ function startEdit(id) {
 
   editEl.innerHTML =
     (fixed
-      ? `<span style="color:var(--muted);font-size: var(--t-body);flex-basis:100%;">To change a hold or bodyweight set, delete it and log it again.</span>`
+      ? `<span style="color:var(--muted);font-size: var(--t-body);flex-basis:100%;">To change the numbers of a hold or bodyweight set, delete it and log it again.</span>`
       : `<input type="text" class="edit-w" value="${displayW}" inputmode="decimal" aria-label="Weight">` +
         `<span style="color:var(--muted);flex-shrink:0;">×</span>` +
         `<input type="text" class="edit-r" value="${reps}" inputmode="numeric" aria-label="Reps">`) +
     `<select class="edit-rpe" aria-label="Effort">${rpeOpts}` +
     `</select>` +
     `<input type="text" class="edit-notes" value="${escHtml(notes)}" placeholder="Notes" aria-label="Set notes" autocorrect="off" spellcheck="false">` +
+    `<button type="button" class="warm-btn" aria-pressed="${row.classList.contains('is-warmup')}" onclick="_flipPressed(this)">Warm-up</button>` +
     `<button onclick="saveEdit(${id})" class="btn btn-ghost">Save</button>` +
     `<button onclick="cancelEdit(${id})" class="btn btn-ghost">Cancel</button>` +
     `<button onclick="deleteSet(${id})" class="btn btn-ghost" style="color:var(--danger);">Delete</button>`;
@@ -3149,13 +3269,14 @@ async function saveEdit(id) {
   const rpeRaw   = editEl.querySelector('.edit-rpe')?.value;
   const rpe      = rpeRaw ? parseInt(rpeRaw) : null;
   const notes    = editEl.querySelector('.edit-notes')?.value.trim() || null;
+  const is_warmup = editEl.querySelector('.warm-btn').getAttribute('aria-pressed') === 'true';
 
   let resp;
   try {
     resp = await fetch(`/workouts/${WORKOUT_ID}/sets/${id}`, {
       method: 'PATCH',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({reps, weight_kg: weightKg, notes: notes || null, rpe: rpe || null}),
+      body: JSON.stringify({reps, weight_kg: weightKg, notes: notes || null, rpe: rpe || null, is_warmup}),
     });
   } catch (e) {
     showErr(_offlineMsg("the change wasn't saved"));
@@ -3163,17 +3284,17 @@ async function saveEdit(id) {
   }
   if (!resp.ok) { showErr('Failed to save — try again.'); return; }
 
-  // Keep the summary's volume in step; a hold or bodyweight set's numbers
-  // don't change (only RPE and the note), so its volume stays as it was.
-  if (!fixed && setVolumes[id] !== undefined) {
-    sessionVolume += weightKg * reps - setVolumes[id];
-    setVolumes[id] = weightKg * reps;
-  }
+  // Keep the summary's volume in step. A hold or bodyweight set's numbers don't change.
   const model = SESSION_SETS.find(x => x.id === id);
   if (model) {
     if (!fixed) { model.weight_kg = weightKg; model.reps = reps; }
-    model.rpe = rpe; model.notes = notes;
+    model.rpe = rpe; model.notes = notes; model.is_warmup = is_warmup;
+    sessionVolume += _volumeOf(model) - (setVolumes[id] || 0);
+    setVolumes[id] = _volumeOf(model);
   }
+  row.classList.toggle('is-warmup', is_warmup);
+  const group = row.closest('.ex-group');
+  if (group) _updateGroupBadge(group);
   if (!fixed) { row.dataset.kg = weightKg; row.dataset.reps = reps; }
   row.dataset.rpe   = rpe || '';
   row.dataset.notes = notes || '';
@@ -3182,6 +3303,7 @@ async function saveEdit(id) {
   let html = fixed && metricEl
     ? metricEl.outerHTML
     : `<span class="set-metric"><span class="weight-display" data-kg="${weightKg}">${fmtWeight(weightKg, unit)}</span> × <span class="set-reps">${reps}</span></span>`;
+  if (is_warmup) html += ' · Warm-up';
   if (rpe)   html += ` · RPE ${rpe}`;
   if (notes) html += ` · ${escHtml(notes)}`;
 
@@ -3243,7 +3365,7 @@ async function deleteSet(id) {
 // once no sets are left.
 function _refreshFinishStats() {
   const n = document.getElementById('finish-sets');
-  if (n) n.textContent = SESSION_SETS.length;
+  if (n) n.textContent = SESSION_SETS.filter(s => !s.is_warmup).length;
   const v = document.getElementById('finish-volume');
   if (v) { v.dataset.kg = sessionVolume; v.textContent = fmtWeight(sessionVolume, getAppUnit()); }
   if (!SESSION_SETS.length) {
@@ -3372,7 +3494,7 @@ async function deleteWorkout() {
     Object.keys(setVolumes).forEach(function(sid) {
       const vol = setVolumes[sid];
       const ex  = setExercises[sid];
-      if (!ex) return;
+      if (!ex || SESSION_SETS.some(s => s.is_warmup && String(s.id) === sid)) return;
       const exData = exercises.find(function(e) { return e.id === ex.id; });
       if (!exData || !exData.muscles) return;
       exData.muscles.forEach(function(m) {
