@@ -19,7 +19,7 @@ from app.routes.coach_chat import ChatError, router as coach_chat_router
 import app.db as _db
 from app.utils import coach_plan, oura, oura_sync
 from app.routes import oura as oura_routes
-from app.routes import achievements, analytics, cardio, challenges, coach, dashboard, exercises, export, feedback, import_, journal, metrics, plan, planner, prs, routines, settings, stats, templates, trash, webhooks, workouts
+from app.routes import achievements, analytics, cardio, challenges, coach, dashboard, exercises, export, feedback, import_, journal, metrics, plan, planner, prs, rest_alert, routines, settings, stats, templates, trash, webhooks, workouts
 from app.routes.auth import router as auth_router, COOKIE_NAME, _serializer, _hash_password, _verify_password
 from app.routes.workouts import set_http_client
 
@@ -181,6 +181,7 @@ async def lifespan(app: FastAPI):
     client = httpx.AsyncClient()
     set_http_client(client)
     oura_routes.set_http_client(client)
+    rest_alert.set_http_client(client)
     # Oura: every connected user is synced every 6 hours (pages also sync when stale).
     oura_task = asyncio.create_task(_oura_loop(conn, client))
     # Pre-populate exercise caches (synchronous with startup — DB is open, costs ~5 ms).
@@ -189,6 +190,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         oura_task.cancel()
+        rest_alert.cancel_all()
         await client.aclose()
         await conn.close()
         clear_db()
@@ -267,6 +269,7 @@ app.include_router(coach_chat_router)
 app.include_router(trash.router)
 app.include_router(challenges.router)
 app.include_router(oura_routes.router)
+app.include_router(rest_alert.router)
 
 
 @app.get("/health")

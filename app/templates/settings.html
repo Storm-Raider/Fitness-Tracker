@@ -93,6 +93,50 @@
     </script>
   </div>
 
+  {# ── Rest alerts (app/routes/rest_alert.py, static/rest_alert.js). Per device. ── #}
+  <div class="card" id="rest-alerts" style="scroll-margin-top:calc(var(--nav-h, 0px) + 1rem);">
+    <div class="section-title" style="margin-bottom:0.5rem;">Rest alerts</div>
+    <p style="font-size: var(--t-body);color:var(--muted);">A notification when your rest is over, also with the phone locked. Needs a connection. This setting is for this device only.</p>
+    <p id="rest-alert-msg" role="status" style="font-size: var(--t-body);margin-top:0.75rem;"></p>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.75rem;">
+      <button type="button" class="btn btn-ghost" id="rest-alert-on" onclick="restAlertRun(this, RestAlert.on)" hidden>Turn on</button>
+      <button type="button" class="btn btn-ghost" id="rest-alert-test" onclick="restAlertTest(this)" hidden>Send a test</button>
+      <button type="button" class="btn btn-ghost" id="rest-alert-off" onclick="restAlertRun(this, RestAlert.off)" hidden>Turn off</button>
+    </div>
+    <style>#rest-alerts [hidden] { display: none; }</style>   {# .btn sets its own display #}
+    <script src="{{ static_url('rest_alert.js') }}"></script>
+    <script>
+    const REST_ALERT_TEXT = {
+      on: 'On for this device.',
+      off: '',
+      blocked: 'Notifications are blocked for Zenkai. Allow them in your phone\'s Settings, under Notifications, then come back here.',
+      install: 'On an iPhone this works from the Home Screen app: in Safari tap Share, then Add to Home Screen, and open Zenkai from there.',
+      unsupported: 'This browser can\'t show them here. Zenkai has to be opened at an https address, on iOS 16.4 or later.',
+    };
+    function restAlertShow(status, text) {
+      document.getElementById('rest-alert-msg').textContent = text || REST_ALERT_TEXT[status];
+      document.getElementById('rest-alert-on').hidden = status !== 'off';
+      document.getElementById('rest-alert-test').hidden = status !== 'on';
+      document.getElementById('rest-alert-off').hidden = status !== 'on';
+    }
+    async function restAlertRun(btn, action) {
+      btn.disabled = true;
+      try { restAlertShow(await action()); }
+      catch (e) { restAlertShow(await RestAlert.status(), 'That didn\'t work. Check your connection and try again.'); }
+      finally { btn.disabled = false; }
+    }
+    async function restAlertTest(btn) {
+      btn.disabled = true;
+      let ok = false;
+      try { ok = await RestAlert.test(10); } catch (e) {}
+      restAlertShow(await RestAlert.status(), ok ? 'Lock your phone now. The test arrives in 10 seconds.'
+        : 'The test wasn\'t sent. Check your connection and try again.');
+      btn.disabled = false;
+    }
+    RestAlert.status().then(s => restAlertShow(s));
+    </script>
+  </div>
+
   {# ── Oura Ring (app/routes/oura.py). Four states: not set up, connect, connected, reconnect. ── #}
   <div class="card" id="oura-card">
     <div class="section-title" style="margin-bottom:0.5rem;">Oura Ring</div>

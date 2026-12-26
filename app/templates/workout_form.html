@@ -2,6 +2,7 @@
 {% block title %}Workout — Zenkai{% endblock %}
 {% block head %}
 <script src="{{ static_url('sheet.js') }}" defer></script>
+<script src="{{ static_url('rest_alert.js') }}" defer></script>
 <style>
 /* Session screen (DESIGN.md § Layout, "Session screen"): one exercise at a
    time. A strip of this session's exercises sits on top; the current one shows
@@ -1440,6 +1441,10 @@ document.getElementById('tpl-name-input')?.addEventListener('keydown', e => { if
       <i data-lucide="scale"></i>Weight unit
       <span class="menu-val" id="unit-toggle-session">kg</span>
     </button>
+    <a class="menu-item" href="/settings#rest-alerts">
+      <i data-lucide="bell"></i>Rest alerts
+      <span class="menu-val" id="rest-alert-session">Off</span>
+    </a>
     <button type="button" class="menu-item" onclick="closeSessionMenu();openRoutineSave()">
       <i data-lucide="bookmark"></i>Save as routine
     </button>
@@ -1982,12 +1987,22 @@ function _runTimer(endsAt, total) {
   _saveTimerState();
   _timerTick();
   _setRestPad(true);
+  _armRestAlert();
+}
+
+// The notification for a locked phone, if it is turned on (static/rest_alert.js).
+function _armRestAlert() {
+  window.RestAlert?.start({
+    endsAt: timerEndsAt, title: 'Rest over', path: `/workouts/${WORKOUT_ID}`,
+    body: _currentExName ? `Next set: ${_currentExName}` : 'Time for your next set',
+  });
 }
 
 function _timerTick() {
   if (!timerInterval) return;
   timerRemaining = Math.max(0, Math.ceil((timerEndsAt - Date.now()) / 1000));
   updateTimerDisplay();
+  window.RestAlert?.tick(timerRemaining);
   if (timerRemaining === 0) {
     clearInterval(timerInterval); timerInterval = null;
     sessionStorage.removeItem(TIMER_STATE_KEY);
@@ -2000,6 +2015,7 @@ function _timerTick() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) _timerTick(); });
 
 function stopTimer() {
+  window.RestAlert?.stop();
   clearInterval(timerInterval); timerInterval = null;
   sessionStorage.removeItem(TIMER_STATE_KEY);
   document.getElementById('rest-timer').style.display = 'none';
@@ -2016,6 +2032,7 @@ function adjustTimer(delta) {
   _saveTimerState();
   document.getElementById('timer-display').classList.remove('is-done');
   updateTimerDisplay();
+  _armRestAlert();
 }
 
 function updateTimerDisplay() {
@@ -2310,6 +2327,9 @@ function openSessionMenu(opener) {
   if (!root || !window.Sheet || _menuSheet) return;
   const unitEl = document.getElementById('unit-toggle-session');
   if (unitEl) unitEl.textContent = getAppUnit();
+  window.RestAlert?.status().then(s => {
+    document.getElementById('rest-alert-session').textContent = s === 'on' ? 'On' : 'Off';
+  });
   _menuSheet = Sheet.open(root, { label: 'Session options', returnFocus: opener, onClose: () => { _menuSheet = null; } });
 }
 function closeSessionMenu() { if (_menuSheet) _menuSheet.close(); }
