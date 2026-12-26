@@ -123,6 +123,17 @@
   cursor: pointer;
 }
 .strip-chip:hover { border-color: var(--text); }
+/* A superset: its two chips sit side by side, joined by a line across the gap. */
+.strip-chip.is-linked { position: relative; }
+.strip-chip.is-linked::after {
+  content: "";
+  position: absolute;
+  left: 100%;
+  top: calc(50% - 1.5px);
+  width: calc(0.45rem + 1px);
+  height: 3px;
+  background: var(--text);
+}
 .strip-chip .sc-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .strip-chip .sc-n {
   font-family: var(--f-display);
@@ -447,7 +458,7 @@
 
 /* Warm-up: one on/off button, here for the next set and in a logged set's editor.
    On is an ink fill, as every toggle (DESIGN.md). */
-.warm-row { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.6rem; }
+.warm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 0.6rem; }
 .warm-btn {
   flex-shrink: 0;
   min-height: 44px;
@@ -464,7 +475,8 @@
 .warm-btn[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 /* The tick tells it from an ink action button beside it (Save). */
 .warm-btn[aria-pressed="true"]::before { content: "✓ " / ""; }
-.warm-hint { min-width: 0; font-size: var(--t-label); color: var(--muted); }
+.warm-hint { flex: 1 1 100%; min-width: 0; font-size: var(--t-label); color: var(--muted); }
+.warm-hint:empty { display: none; }
 .cur-edit-actions .warm-btn { margin-right: auto; min-height: 48px; }
 .cur-row.is-warmup .cur-val { color: var(--muted); }
 
@@ -1290,6 +1302,7 @@ document.getElementById('tpl-name-input')?.addEventListener('keydown', e => { if
     </div>
     <div class="warm-row">
       <button type="button" class="warm-btn" id="warm-btn" aria-pressed="false" aria-describedby="warm-hint" onclick="toggleWarmup()">Warm-up</button>
+      <button type="button" class="warm-btn" id="super-btn" aria-pressed="false" aria-describedby="warm-hint" onclick="toggleSuperset(this)">Superset</button>
       <span class="warm-hint" id="warm-hint"></span>
     </div>
     <button type="button" class="next-ex-btn" id="next-ex-btn" onclick="goNextExercise()">
@@ -1635,6 +1648,13 @@ function _stripItems() {
   const cur = _currentExId();
   if (cur) add(cur, document.getElementById('hero-name').textContent, false);
   else if (_currentExName) items.push({id: null, name: _currentExName, planned: false});   // new, not saved yet
+  // The two of a superset sit next to each other, where the first of them was.
+  _pairs.forEach(p => {
+    p.ids.forEach((id, i) => add(id, p.names[i], false));
+    const [a, b] = p.ids.map(id => items.findIndex(it => it.id === id)).sort((x, y) => x - y);
+    items.splice(a + 1, 0, ...items.splice(b, 1));
+    items[a].linked = true;
+  });
   return items;
 }
 const _TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -1651,7 +1671,8 @@ function renderStrip() {
     const b = document.createElement('button');
     b.type = 'button';
     const isCur = it.id === cur || (it.id === null && !cur);
-    b.className = 'strip-chip' + (isCur ? ' is-current' : n ? ' is-done' : it.planned ? ' is-planned' : '');
+    b.className = 'strip-chip' + (isCur ? ' is-current' : n ? ' is-done' : it.planned ? ' is-planned' : '')
+      + (it.linked ? ' is-linked' : '');
     const name = document.createElement('span'); name.className = 'sc-name'; name.textContent = it.name;
     const cnt = document.createElement('span'); cnt.className = 'sc-n';
     cnt.textContent = t && t.sets ? `${n}/${t.sets}` : (n ? String(n) : '');
@@ -1660,6 +1681,8 @@ function renderStrip() {
     if (n && (!t || !t.sets || n >= t.sets)) b.insertAdjacentHTML('beforeend', _TICK_SVG.replace('<svg', '<svg class="sc-tick"'));
     const sr = document.createElement('span'); sr.className = 'sr-only';
     sr.textContent = cnt.textContent ? ` set${n === 1 && !(t && t.sets) ? '' : 's'} logged` : ', no sets yet';
+    const partner = _partnerOf(it.id);
+    if (partner) sr.textContent += `, superset with ${partner.name}`;
     b.append(sr);
     if (isCur) b.setAttribute('aria-current', 'true');
     b.addEventListener('click', () => { if (it.id && it.id !== _currentExId()) selectExercise(it.id, it.name); });
@@ -1812,9 +1835,103 @@ function _drawWarmup() {
   document.getElementById('active-set-n').textContent = _warm ? 'W' : _workSetsOf(_currentExId()).length + 1;
   document.getElementById('log-btn').setAttribute('aria-label', _warm ? 'Log warm-up set' : 'Log set');
   const n = _warm ? _warm.steps.length : 0;
-  document.getElementById('warm-hint').textContent = !_warm ? ''
+  document.getElementById('warm-hint').textContent = !_warm ? _supersetHint()
     : n ? `Next: ${_warm.steps.map(([w, r]) => `${w} × ${r}`).join(', ')}, then your ${_warm.w}\u00a0${getAppUnit()}.`
     : "This set won't count toward volume or records.";
+  const sup = document.getElementById('super-btn'), exId = _currentExId();
+  sup.style.display = exId ? '' : 'none';   // a new exercise has no id until its first set
+  sup.setAttribute('aria-pressed', _partnerOf(exId) ? 'true' : 'false');
+}
+
+// ── Supersets ─────────────────────────────────────────────────
+// Two exercises done back to back: logging a set of one brings up the other, and
+// the rest starts once both have had their set. Warm-ups don't take part.
+// The pairs live on this phone, so they work without signal. They are also
+// remembered for the routine or template, and carry over when a session is
+// repeated: pair once, not every week.
+// A pair: {ids: [a, b], names: [a, b], base: [sets each had when paired]}.
+const _PAIRS_KEY = 'zenkai_supersets_{{ user.id }}';
+const _pairKey = 'w' + WORKOUT_ID;
+const _pairPlanKey = (() => {
+  const q = new URLSearchParams(location.search);
+  return q.get('tpl') ? 't' + q.get('tpl') : q.get('routine') ? 'r' + q.get('routine') : null;
+})();
+let _pairs = [];
+function _storedPairs() {
+  try { return JSON.parse(localStorage.getItem(_PAIRS_KEY)) || {}; } catch { return {}; }
+}
+function _savePairs() {
+  const all = _storedPairs();
+  delete all[_pairKey];                       // back in as the newest
+  all[_pairKey] = _pairs;
+  if (_pairPlanKey) all[_pairPlanKey] = _pairs;
+  Object.keys(all).filter(k => k[0] === 'w').slice(0, -30).forEach(k => delete all[k]);
+  try { localStorage.setItem(_PAIRS_KEY, JSON.stringify(all)); } catch {}
+}
+if (!IS_FINISHED) {
+  const all = _storedPairs();
+  if (all[_pairKey]) _pairs = all[_pairKey];
+  else {
+    const from = all['w' + new URLSearchParams(location.search).get('repeat')] || all[_pairPlanKey] || [];
+    if (from.length) { _pairs = from.map(p => ({...p, base: [0, 0]})); _savePairs(); }
+  }
+}
+
+function _pairOf(exId) { return _pairs.find(p => p.ids.includes(exId)) || null; }
+function _partnerOf(exId) {
+  const p = _pairOf(exId);
+  if (!p) return null;
+  const i = p.ids[0] === exId ? 1 : 0;
+  return {id: p.ids[i], name: p.names[i]};
+}
+// What follows a set of this exercise: null outside a superset, else
+// {next: the exercise to bring up, or null to stay, rest: does the rest start}.
+// extra = 1 asks about the set still to be logged.
+function _supersetAfter(exId, extra = 0) {
+  const pair = _pairOf(exId);
+  if (!pair) return null;
+  const me = pair.ids.indexOf(exId), partner = _partnerOf(exId);
+  const target = (_routineTarget(partner.id) || {}).sets;
+  if (target && _workSetsOf(partner.id).length >= target) return {next: null, rest: true};   // it has all its sets
+  const round = i => _workSetsOf(pair.ids[i]).length - pair.base[i];
+  return {next: partner, rest: round(1 - me) >= round(me) + extra};
+}
+function _supersetHint() {
+  const exId = _currentExId(), after = _supersetAfter(exId, 1);
+  if (!after) return '';
+  if (!after.next) return `${_partnerOf(exId).name} is done. Rest after this set.`;
+  return after.rest ? `Rest after this set, then ${after.next.name}.`
+                    : `No rest after this set: straight to ${after.next.name}.`;
+}
+function _unpair(exId) { _pairs = _pairs.filter(p => !p.ids.includes(exId)); }
+function toggleSuperset(btn) {
+  const exId = _currentExId(), partner = _partnerOf(exId);
+  if (!partner) { openPicker(btn, true); return; }
+  _unpair(exId);
+  _savePairs();
+  _drawWarmup();
+  renderStrip();
+  window.announce(`Superset with ${partner.name} ended`);
+}
+function _pairWith(id, name) {
+  const exId = _currentExId();
+  if (!exId || id === exId) return;
+  _unpair(exId); _unpair(id);
+  _pairs.push({ids: [exId, id], names: [_currentExName, name],
+               base: [_workSetsOf(exId).length, _workSetsOf(id).length]});
+  _savePairs();
+  _drawWarmup();
+  renderStrip();
+  window.announce(`Superset: ${_currentExName} with ${name}`);
+}
+// Bring up the other exercise after a set, with its name in view.
+function _supersetSwitch(next) {
+  if (document.activeElement?.matches('#weight-input, #reps-input')) document.activeElement.blur();
+  selectExercise(next.id, next.name);
+  if (document.getElementById('hero-name').getBoundingClientRect().top < 60) {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({top: 0, behavior: reduce ? 'auto' : 'smooth'});
+  }
 }
 
 function toggleCurEdit(id) {
@@ -2199,9 +2316,13 @@ window.addEventListener('online', () => { if (_notesUnsaved) saveNotes(); });
 
 // ── Exercise picker (a sheet) ─────────────────────────────────
 let _pickerSheet = null;
-function openPicker(opener) {
+let _pairing = false;   // open to choose the other half of a superset
+function openPicker(opener, pairing = false) {
   const root = document.getElementById('ex-picker');
   if (!root || !window.Sheet || _pickerSheet) return;
+  _pairing = pairing;
+  const title = pairing ? 'Superset with…' : 'Choose exercise';
+  document.getElementById('picker-title').textContent = title;
   const input = document.getElementById('exercise-input');
   input.value = '';
   document.getElementById('exercise-dropdown').textContent = '';
@@ -2211,11 +2332,15 @@ function openPicker(opener) {
   // keyboard at once, and with the keyboard up the sheet fills the screen. The
   // sheet now opens partway, showing the list; tapping the box brings the keyboard.
   _pickerSheet = Sheet.open(root, {
-    label: 'Choose exercise', initialFocus: document.getElementById('picker-title'), returnFocus: opener,
-    onClose: () => { _pickerSheet = null; input.value = _currentExName; },
+    label: title, initialFocus: document.getElementById('picker-title'), returnFocus: opener,
+    onClose: () => { _pickerSheet = null; _pairing = false; input.value = _currentExName; },
   });
 }
 function closePicker() { if (_pickerSheet) _pickerSheet.close(); }
+function _picked(id, name) {
+  if (_pairing) _pairWith(id, name); else selectExercise(id, name);
+  closePicker();
+}
 
 // ── How-to sheet ──────────────────────────────────────────────
 // The exercise's steps and photos without leaving the log. Fetched once per
@@ -2311,12 +2436,18 @@ function _renderPickList() {
                                          a.name.localeCompare(b.name)).slice(0, 40);
     }
     title = routineVal !== '' ? _routines[parseInt(routineVal)].name : selectedMuscleGroup;
+  } else if (_pairing) {
+    // The rest of this session first, then what you usually do.
+    const here = _stripItems().map(it => exercises.find(e => e.id === it.id) || it);
+    pool = [...new Set([...here, ...exercises.filter(e => lastSets[String(e.id)]).slice(0, 15)])];
+    title = pool.length > 1 ? 'Your exercises' : '';
   } else if (_planned.length) {
     pool = _planned; title = 'This session';
   } else {
     pool = exercises.filter(e => lastSets[String(e.id)]).slice(0, 15);
     title = pool.length ? 'Your exercises' : '';
   }
+  if (_pairing) pool = pool.filter(e => e.id !== _currentExId());
   lbl.textContent = title;
   box.textContent = '';
   if (!pool.length && (routineVal !== '' || selectedMuscleGroup)) {
@@ -2347,9 +2478,8 @@ function _pickItem(e, q) {
   if (n) { const sub = document.createElement('span'); sub.className = 'pi-sub'; sub.textContent = `${n} set${n === 1 ? '' : 's'} today`; b.appendChild(sub); }
   b.addEventListener('click', () => {
     const rv = document.getElementById('routine-select').value;
-    if (rv !== '' && !_sessionRoutine) _adoptRoutine(_routines[parseInt(rv)]);
-    selectExercise(e.id, e.name);
-    closePicker();
+    if (rv !== '' && !_sessionRoutine && !_pairing) _adoptRoutine(_routines[parseInt(rv)]);
+    _picked(e.id, e.name);
   });
   return b;
 }
@@ -2949,7 +3079,7 @@ function updateNewExPicker(q, exact) {
     const ql = q.toLowerCase();
     // Ranking (2026-11-04): names that start with the query, then what you
     // log most, then the Common tier, then the rest of the database.
-    const matches = exercises.filter(e => e.name.toLowerCase().includes(ql))
+    const matches = exercises.filter(e => e.name.toLowerCase().includes(ql) && !(_pairing && e.id === _currentExId()))
       .sort((a, b) =>
         (b.name.toLowerCase().startsWith(ql) - a.name.toLowerCase().startsWith(ql)) ||
         ((b.uses || 0) - (a.uses || 0)) ||
@@ -2958,15 +3088,17 @@ function updateNewExPicker(q, exact) {
       .slice(0, 40);
     renderDropdown(matches, q);
     // Offer the typed name as a new exercise unless it is one exactly.
-    updateNewExPicker(q, exercises.find(e => e.name.toLowerCase() === ql));
+    // Not for a superset: a new exercise is only created with its first set.
+    updateNewExPicker(q, _pairing || exercises.find(e => e.name.toLowerCase() === ql));
+    if (_pairing && !matches.length) dropdown.innerHTML = '<div class="pick-empty">No exercises found.</div>';
   });
   input.addEventListener('keydown', function(e) {
     const items = [...dropdown.querySelectorAll('.pick-item')];
     if (e.key === 'Enter') {
       e.preventDefault();
       const el = activeIdx >= 0 ? items[activeIdx] : (items.length === 1 ? items[0] : null);
-      if (el) { selectExercise(parseInt(el.dataset.id), el.dataset.name); closePicker(); }
-      else if (!items.length && this.value.trim()) useNewExercise();   // nothing matches: it's new
+      if (el) _picked(parseInt(el.dataset.id), el.dataset.name);
+      else if (!items.length && this.value.trim() && !_pairing) useNewExercise();   // nothing matches: it's new
       return;
     }
     if (!items.length) return;
@@ -3073,10 +3205,6 @@ async function _logSet(exerciseName, exerciseId) {
            duration_seconds: durationSeconds, notes, rpe, is_warmup: isWarmup},
   });
 
-  // Between warm-ups a minute is enough, however long the working sets rest.
-  const rest = (_routineTarget(exerciseId) || {}).rest_sec;
-  startTimer(isWarmup ? Math.min(60, rest || _timerDefault()) : rest);
-
   const stored = _unsentSet(queued);
   // With no answer shortly (or sending already stopped), say where the set is.
   if (SetQueue.stalled()) stored.waiting = true;
@@ -3094,7 +3222,18 @@ async function _logSet(exerciseName, exerciseId) {
   updateSessionMeta();
   renderCurrentSets(stored.id);
   renderStrip();
-  window.announce(`${isWarmup ? 'Warm-up' : 'Set'} logged: ${exerciseName}, ${_timeMode ? _fmtDuration(durationSeconds) : `${fieldVal} ${unit} × ${reps}`}`);
+
+  // In a superset the other exercise comes up now, and the rest waits until both
+  // have had their set. A rest still running from the last round is over.
+  const after = isWarmup ? null : _supersetAfter(exerciseId);
+  if (after && after.next) _supersetSwitch(after.next);
+  const restOf = id => (_routineTarget(id) || {}).rest_sec || 0;
+  // Between warm-ups a minute is enough, however long the working sets rest.
+  if (isWarmup) startTimer(Math.min(60, restOf(exerciseId) || _timerDefault()));
+  else if (after && !after.rest) stopTimer();
+  else startTimer(Math.max(restOf(exerciseId), after && after.next ? restOf(after.next.id) : 0));
+
+  window.announce(`${isWarmup ? 'Warm-up' : 'Set'} logged: ${exerciseName}, ${durationSeconds != null ? _fmtDuration(durationSeconds) : `${fieldVal} ${unit} × ${reps}`}${after && after.next ? `. Next: ${after.next.name}` : ''}`);
   if (window._mmapRefresh) window._mmapRefresh();
   SetQueue.sync();
 }
@@ -3197,24 +3336,26 @@ function regroupSets() {
   });
   if (!rows.length) { cardioRows.forEach(r => container.appendChild(r)); return; }
   container.innerHTML = '';
-  let currentGroup = null, currentExId = null;
+  // One group per exercise, however its sets were mixed with others (a superset).
+  const groups = new Map();
   rows.forEach(row => {
     const exId  = parseInt(row.dataset.exerciseId);
     const setId = parseInt(row.id.replace('set-', ''));
     const exName = (setExercises[setId] && setExercises[setId].name)
       || row.querySelector('.set-name')?.textContent?.trim()
       || 'Exercise';
-    if (exId !== currentExId) {
-      currentGroup = document.createElement('div');
-      currentGroup.className = 'ex-group';
-      currentGroup.dataset.exerciseId = exId;
-      currentGroup.appendChild(_makeGroupHdr(exId, exName));
-      container.appendChild(currentGroup);
-      currentExId = exId;
+    let group = groups.get(exId);
+    if (!group) {
+      group = document.createElement('div');
+      group.className = 'ex-group';
+      group.dataset.exerciseId = exId;
+      group.appendChild(_makeGroupHdr(exId, exName));
+      container.appendChild(group);
+      groups.set(exId, group);
     }
     const nameEl = row.querySelector('.set-name');
     if (nameEl) nameEl.style.display = 'none';
-    currentGroup.appendChild(row);
+    group.appendChild(row);
   });
   container.querySelectorAll('.ex-group').forEach(_updateGroupBadge);
   cardioRows.forEach(r => container.appendChild(r));
