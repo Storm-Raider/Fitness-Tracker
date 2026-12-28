@@ -382,8 +382,57 @@ async def reset_password_post(
         (token,),
     )
     await conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["user_id"],))
+    await conn.execute("DELETE FROM phone_links WHERE user_id = ?", (row["user_id"],))   # phone apps too
     await conn.commit()
     return RedirectResponse(url="/login?reset=1", status_code=303)
+
+
+# ── Delete account ────────────────────────────────────────────────────────────
+# Works signed out too: Google Play wants a web address where someone who no longer
+# has the app can delete their account. The password is the check either way.
+
+def _delete_account_page(request: Request, status_code: int = 200, **ctx):
+    from app.utils import account      # imports the routes that import this module
+    return templates.TemplateResponse(
+        request, "delete_account.html",
+        {"error": None, "prefill_username": "", "deleted_id": None, "backup_days": account.backup_days(), **ctx},
+        status_code=status_code,
+    )
+
+
+@router.get("/delete-account", response_class=HTMLResponse)
+async def delete_account_get(request: Request, username: str = ""):
+    return _delete_account_page(request, prefill_username=username)
+
+
+@router.post("/delete-account", response_class=HTMLResponse)
+async def delete_account_post(
+    request: Request,
+    username: str = Form(...),
+    password: str = Form(...),
+    conn: aiosqlite.Connection = Depends(get_db),
+):
+    from app.utils import account
+
+    client_ip = request.client.host if request.client else "unknown"
+    if _is_rate_limited(client_ip, "delete-account"):
+        return _delete_account_page(request, 429, prefill_username=username,
+                                    error="Too many attempts. Please wait 15 minutes.")
+    async with conn.execute(
+        "SELECT id, password_hash, is_admin FROM users WHERE LOWER(username) = LOWER(?)", (username.strip(),)
+    ) as cur:
+        row = await cur.fetchone()
+    if not row or not _verify_password(password, row["password_hash"]):
+        return _delete_account_page(request, 401, prefill_username=username, error="Invalid username or password")
+    if row["is_admin"]:
+        # It is made again from ADMIN_USERNAME at every start (app/main.py).
+        return _delete_account_page(request, 403, prefill_username=username,
+                                    error="This account runs the server, so it can't be deleted here.")
+
+    await account.delete_account(conn, row["id"])
+    response = _delete_account_page(request, deleted_id=row["id"])
+    response.delete_cookie(COOKIE_NAME, httponly=True, samesite="strict", secure=True)
+    return response
 
 
 # ── Invite ────────────────────────────────────────────────────────────────────

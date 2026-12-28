@@ -108,6 +108,7 @@ async def _oura(db, readiness: int, days: int = 10):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("coach_agreed")
 async def test_generated_plan_carries_the_note_and_the_trim(client, db, monkeypatch):
     seen = {}
     names = await _real_exercise_names(db, 1)
@@ -129,6 +130,7 @@ async def test_generated_plan_carries_the_note_and_the_trim(client, db, monkeypa
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("coach_agreed")
 async def test_a_fine_week_adds_nothing_to_the_plan(client, db, monkeypatch):
     names = await _real_exercise_names(db, 1)
     monkeypatch.setattr(coach.gemini, "chat_json", _fake_chat(
@@ -153,6 +155,7 @@ async def test_plan_page_says_the_athlete_bounced_back(client, db, monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("coach_agreed")
 async def test_saving_a_plan_refreshes_the_plan_page(client, db, monkeypatch):
     """The profile is cached for 30 minutes; confirming a plan must not leave the
     page describing the plan before it."""

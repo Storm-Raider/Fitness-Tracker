@@ -47,6 +47,9 @@ def _fake_chat(plan: dict):
     return _inner
 
 
+pytestmark = pytest.mark.usefixtures("coach_agreed")
+
+
 @pytest.fixture(autouse=True)
 def _reset_coach_state(monkeypatch):
     """Coach module state is process-global — clear it around every test so a

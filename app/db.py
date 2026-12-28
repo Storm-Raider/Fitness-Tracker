@@ -463,6 +463,31 @@ _MIGRATIONS = [
     # tests/test_warmup_sets.py lists which code may read `sets` directly.
     "ALTER TABLE sets ADD COLUMN is_warmup INTEGER NOT NULL DEFAULT 0",
     "CREATE VIEW IF NOT EXISTS work_sets AS SELECT * FROM sets WHERE is_warmup = 0",
+    # When the user agreed that generating a plan sends their training to Google. Apart
+    # from coach_chat_ack_at: the chat's note doesn't cover everything a plan sends.
+    "ALTER TABLE user_settings ADD COLUMN coach_plan_ack_at TEXT",
+    # The phone app (mobile/, app/routes/phone.py). One row per phone that keeps its
+    # training here: only a hash of its key, and when its owner agreed to that.
+    """CREATE TABLE IF NOT EXISTS phone_links (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        key_hash     TEXT    NOT NULL UNIQUE,
+        agreed_at    TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+        last_sync_at TEXT
+    )""",
+    # Which app record is which workout, and what each side last saw (app/utils/phone_sync.py).
+    """CREATE TABLE IF NOT EXISTS phone_records (
+        user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        kind       TEXT    NOT NULL,
+        id         TEXT    NOT NULL,
+        seq        INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted    INTEGER NOT NULL DEFAULT 0,
+        data       TEXT,
+        workout_id INTEGER,
+        seen       TEXT,
+        PRIMARY KEY (user_id, kind, id)
+    )""",
 ]
 
 

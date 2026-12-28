@@ -245,6 +245,25 @@
     </form>
   </div>
 
+  {# ── Permission to send training to Google (app/routes/coach.py). Shown once given. ── #}
+  {% if sends_to_google %}
+  <div class="card" id="google-consent">
+    <div class="section-title" style="margin-bottom:0.5rem;">Coach and Google</div>
+    <p style="font-size: var(--t-body);color:var(--muted);">You agreed that the coach sends your training to Google's Gemini API. If you withdraw that, nothing more is sent, and the coach asks again before your next plan or chat. What Google already has isn't removed.</p>
+    <button type="button" class="btn btn-ghost" style="margin-top:1rem;" onclick="withdrawConsent(this)">Withdraw permission</button>
+    <p id="google-consent-msg" role="status" style="font-size: var(--t-body);margin-top:0.5rem;"></p>
+    <script>
+    async function withdrawConsent(btn) {
+      btn.disabled = true;
+      const r = await fetch('/coach/consent', {method: 'DELETE'}).catch(() => null);
+      document.getElementById('google-consent-msg').textContent = r && r.ok
+        ? 'Withdrawn. The coach will ask before sending anything.' : 'No connection. Try again.';
+      btn.disabled = !!(r && r.ok);
+    }
+    </script>
+  </div>
+  {% endif %}
+
   {# ── Backups (admin). The app makes one every night: app/utils/backup.py. ── #}
   {% if backups %}
   {% set b = backups.local %}
@@ -294,6 +313,15 @@
       btn.disabled = false; btn.textContent = 'Back up now';
     }
     </script>
+  </div>
+  {% endif %}
+
+  {# ── Delete account (app/routes/auth.py). The admin's is made from .env, so it can't be. ── #}
+  {% if not user.is_admin %}
+  <div class="card" id="delete-account">
+    <div class="section-title" style="margin-bottom:0.5rem;">Delete account</div>
+    <p style="font-size: var(--t-body);color:var(--muted);margin-bottom:1rem;">Deletes your account and everything in it: sessions, records, routines, plans, body metrics and daily logs. To keep a copy of your sets, <a href="/export">export them</a> first.</p>
+    <a href="/delete-account?username={{ profile.username | urlencode }}" class="btn btn-ghost" style="color:var(--danger);">Delete my account</a>
   </div>
   {% endif %}
 

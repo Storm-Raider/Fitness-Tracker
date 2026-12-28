@@ -26,7 +26,8 @@ const PRECACHE = [
 
 // Paths that mean "signed out or signing in": never cached, and showing one
 // clears the saved pages.
-const SIGNED_OUT = ['/login', '/logout', '/forgot-password', '/reset-password/', '/invite/accept/'];
+const SIGNED_OUT = ['/login', '/logout', '/forgot-password', '/reset-password/', '/invite/accept/',
+  '/delete-account'];
 
 const OFFLINE_HTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
