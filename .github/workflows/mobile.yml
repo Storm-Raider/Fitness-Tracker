@@ -65,7 +65,7 @@ jobs:
           script: bash scripts/start_on_android.sh
 
   ios:
-    runs-on: macos-latest
+    runs-on: macos-26-intel      # the Arm ones can go unassigned until GitHub cancels the job
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
