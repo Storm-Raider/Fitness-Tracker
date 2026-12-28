@@ -72,3 +72,6 @@ jobs:
           -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
       - name: Start it on a simulated phone
         run: bash scripts/start_on_ios.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: zenkai-iphone-screens, path: mobile/shots/, if-no-files-found: ignore }
