@@ -25,7 +25,7 @@ import uuid
 
 import aiosqlite
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.db import WriteConflict, get_db, write_tx
@@ -94,6 +94,27 @@ def take_unseen_failure(uid: int) -> str | None:
         return None
     job["seen"] = True
     return job["error"]
+
+
+def forget_user(uid: int) -> None:
+    """Stop and drop the user's generations (their account is being deleted)."""
+    mine = {k for k, v in _JOBS.items() if v.get("user_id") == uid}
+    for task in list(_TASKS):
+        if task.get_name() in mine:
+            task.cancel()
+    for job_id in mine:
+        _JOBS.pop(job_id, None)
+        if job_id in _QUEUE:
+            _QUEUE.remove(job_id)
+    _ACTIVE_BY_USER.pop(uid, None)
+    _LAST_BY_USER.pop(uid, None)
+
+
+async def may_send_training(conn: aiosqlite.Connection, uid: int) -> bool:
+    """Whether the user agreed to plan generation sending their training to Google."""
+    async with conn.execute("SELECT coach_plan_ack_at FROM user_settings WHERE user_id = ?", (uid,)) as cur:
+        row = await cur.fetchone()
+    return bool(row and row["coach_plan_ack_at"])
 
 
 def _prune_jobs() -> None:
@@ -566,6 +587,27 @@ async def _run_generation(
         await coach_budget.flush(conn)   # persist this job's request count, success or not
 
 
+@router.post("/coach/consent", status_code=204)
+async def give_consent(conn: aiosqlite.Connection = Depends(get_db), current_user=Depends(get_current_user)):
+    """The athlete agreed that generating a plan sends their training to Google."""
+    await conn.execute(
+        "INSERT INTO user_settings(user_id, coach_plan_ack_at) VALUES (?, datetime('now','localtime')) "
+        "ON CONFLICT(user_id) DO UPDATE SET coach_plan_ack_at = excluded.coach_plan_ack_at",
+        (current_user["id"],),
+    )
+    return Response(status_code=204)
+
+
+@router.delete("/coach/consent", status_code=204)
+async def withdraw_consent(conn: aiosqlite.Connection = Depends(get_db), current_user=Depends(get_current_user)):
+    """Withdraw permission for plans and for the chat; the coach asks again before either."""
+    await conn.execute(
+        "UPDATE user_settings SET coach_plan_ack_at = NULL, coach_chat_ack_at = NULL WHERE user_id = ?",
+        (current_user["id"],),
+    )
+    return Response(status_code=204)
+
+
 @router.post("/coach/generate", status_code=202)
 async def generate(
     body: GenerateIn,
@@ -579,6 +621,13 @@ async def generate(
 
     Returns HTTP 202 with {job_id}."""
     uid = current_user["id"]
+
+    if not await may_send_training(conn, uid):
+        raise HTTPException(
+            status_code=403,
+            detail="The coach needs your permission to send your training to Google. "
+                   "Reload the page and press Generate again.",
+        )
 
     # Single-flight: if this user already has a generation queued or running, hand
     # back the same job id. Repeated clicks (or a stale tab) then attach to the one
@@ -621,7 +670,8 @@ async def generate(
     _LAST_BY_USER[uid] = job_id
     _prune_jobs()
     task = asyncio.create_task(
-        _run_generation(job_id, conn, uid, body.goal, body.days_per_week, body.focus_note, body.setup())
+        _run_generation(job_id, conn, uid, body.goal, body.days_per_week, body.focus_note, body.setup()),
+        name=job_id,
     )
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)
