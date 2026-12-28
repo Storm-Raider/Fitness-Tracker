@@ -1,9 +1,9 @@
 // How things are stored: as records with a time stamp, not as tables of rows.
 //
-// The point is where the data goes next. The person's cloud and their own server both
+// The point is where the data goes next. Zenkai's server and the person's own cloud both
 // have to combine two phones' changes, so every record says when it last changed, and
 // a deletion is a record too (else the other side would bring the thing back). merge()
-// is the one rule for all of it, and reading a backup file uses it already.
+// is the one rule for all of it, and the server (server.ts) and backup files use it already.
 
 export type Kind = 'session' | 'exercise' | 'setting';
 export interface Rec { kind: Kind; id: string; updatedAt: number; deleted: boolean; data: unknown }
@@ -35,6 +35,8 @@ export class Records {
   private byKey = new Map<string, Rec>();
   private queue: Promise<void> = Promise.resolve();
   private last = 0;
+  /** Called after a change made on this phone (not one that arrived through mergeIn). */
+  onChange: () => void = () => {};
 
   private constructor(private backend: Backend) {}
 
@@ -60,10 +62,15 @@ export class Records {
   private stamp(): number { return (this.last = Math.max(Date.now(), this.last + 1)); }
 
   put(kind: Kind, id: string, data: unknown): Promise<void> {
-    return this.write([{ kind, id, updatedAt: this.stamp(), deleted: false, data: structuredClone(data) }]);
+    return this.change({ kind, id, updatedAt: this.stamp(), deleted: false, data: structuredClone(data) });
   }
   remove(kind: Kind, id: string): Promise<void> {
-    return this.write([{ kind, id, updatedAt: this.stamp(), deleted: true, data: null }]);
+    return this.change({ kind, id, updatedAt: this.stamp(), deleted: true, data: null });
+  }
+  private change(rec: Rec): Promise<void> {
+    const done = this.write([rec]);
+    if (rec.kind !== 'setting') this.onChange();
+    return done;
   }
   async mergeIn(incoming: Rec[]): Promise<number> {
     const take = merge(this.byKey, incoming);
@@ -98,7 +105,9 @@ export class Records {
 export const FORMAT = 'zenkai-backup';
 
 export function toBackup(recs: Rec[]): string {
-  return JSON.stringify({ format: FORMAT, version: 1, savedAt: new Date().toISOString(), records: recs });
+  // Not the server's key: whoever is handed the file could sign in with it.
+  const records = recs.filter(r => !(r.kind === 'setting' && r.id === 'server'));
+  return JSON.stringify({ format: FORMAT, version: 1, savedAt: new Date().toISOString(), records });
 }
 
 const KINDS: Kind[] = ['session', 'exercise', 'setting'];

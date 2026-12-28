@@ -47,7 +47,7 @@ No cloud. No subscription. No telemetry. SQLite file on your Pi.
 
 ---
 
-The iPhone and Android store app is being built in [`mobile/`](mobile/README.md). It is separate from this website.
+The iPhone and Android store app is being built in [`mobile/`](mobile/README.md). It has its own screens, and someone with an account here can choose to keep the app's training on this server.
 
 ## Requirements
 

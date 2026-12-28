@@ -5,6 +5,7 @@ import { fromBackup, toBackup } from '../lib/records';
 import { saveFile } from '../lib/files';
 import * as rest from '../lib/rest';
 import { app, ask, draw, go, openSession, say, save, screen, sessions, unit } from './app';
+import { serverSettings } from './server';
 import { setRows, start } from './session';
 
 screen('welcome', () => html`<h1>Zenkai</h1>
@@ -12,6 +13,8 @@ screen('welcome', () => html`<h1>Zenkai</h1>
   <button class="choice" @click=${() => { location.hash = '/home'; save(app.records.put('setting', 'storage', 'phone')); }}>
     <b>On this phone</b>
     <span>No account, and it works without signal. If you lose the phone, you lose your training unless you saved a backup.</span></button>
+  <button class="choice" @click=${() => go('server')}><b>On Zenkai’s server</b>
+    <span>Also saved on this phone, so it works without signal. A new phone gets it back. You need an invite, and to agree to it being kept there.</span></button>
   <button class="choice" disabled><b>In your own cloud</b>
     <span>iCloud or Google Drive. Not in this version yet. You can switch to it later and keep your training.</span></button>`);
 
@@ -25,6 +28,7 @@ screen('home', () => {
   const trained = new Set(done.map(s => s.day)), today = localDay(Date.now());
   return html`<p class="meta">${new Date().toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
     <h1>${now ? 'You’re in a session' : done.length ? 'Ready to train' : 'Log your first session'}</h1>
+    ${app.sync.link?.signedOut ? html`<p>You’re signed out of the server, so new sessions stay on this phone. <a href="#/server">Sign in again</a></p>` : nothing}
     ${now ? html`<a class="button primary wide" href="#/session">Resume session</a>`
       : html`<button class="primary wide" @click=${() => start('Session', [])}>Start session</button>`}
     <h2>This week</h2>
@@ -75,23 +79,28 @@ async function restore(e: Event): Promise<void> {
   }
   try {
     const n = await app.records.restore(recs);
+    await app.sync.resend();
+    app.sync.soon(0);
     say(n ? 'Backup added. What was already here stays, and the newer version of each session is kept.' : 'Everything in that backup is already here.');
   } catch (err) { console.error(err); say('Couldn’t save that to this phone. Check that it has free space, then try again.'); }
 }
 
 screen('settings', () => {
-  const u = unit();
+  const u = unit(), link = app.sync.link;
   return html`<h1>Settings</h1>
     <h2>Weight</h2>
     <div class="seg" role="group" aria-label="Weight unit">${(['kg', 'lbs'] as Unit[]).map(x => html`
       <button aria-pressed=${x === u} @click=${() => save(app.records.put('setting', 'unit', x))}>${x}</button>`)}</div>
     <h2>Your training</h2>
-    <p>Saved on this phone. Zenkai doesn’t send it anywhere. Your phone’s own backup may include it, if you have that on.</p>
-    <div class="stack"><button @click=${backup}>Save a backup file</button>
+    ${link ? serverSettings(link) : html`<p>Saved on this phone. Zenkai doesn’t send it anywhere. Your phone’s own backup may include it, if you have that on.</p>`}
+    <div class="stack">${link ? nothing : html`<a class="button" href="#/server">Keep it on Zenkai’s server too</a>`}
+      <button @click=${backup}>Save a backup file</button>
       <label class="button">Bring in a backup file<input type="file" class="hidden-file" accept=".json,application/json" @change=${restore}></label>
-      <button class="danger" @click=${() => ask('Delete all your training from this phone? Without a backup file, it’s gone for good.', 'Delete everything', () => {
+      <button class="danger" @click=${() => ask(link
+        ? 'Delete all your training from this phone and sign out? What is on the server stays there.'
+        : 'Delete all your training from this phone? Without a backup file, it’s gone for good.', 'Delete everything', () => {
         rest.stop();
-        app.records.wipe().then(() => { location.hash = '/home'; draw(); }, err => { console.error(err); say('Couldn’t delete it. Try again.'); });
+        app.sync.stop().then(() => app.records.wipe()).then(() => { location.hash = '/home'; draw(); }, err => { console.error(err); say('Couldn’t delete it. Try again.'); });
       })}>Delete everything</button></div>
     <p class="meta end">Exercise photos and steps: free-exercise-db (public domain). Some illustrations by RepDB (repdb.co).</p>`;
 });

@@ -2,12 +2,14 @@
 import { html, nothing, render, type TemplateResult } from 'lit-html';
 import type { Exercise, Routine, Session, Unit } from '../lib/model';
 import type { Records } from '../lib/records';
+import type { Sync } from '../lib/server';
 
 export type View = TemplateResult | typeof nothing;
 type Screen = (arg: string) => View;
 
 export const app = {
   records: null as unknown as Records,
+  sync: null as unknown as Sync,
   library: [] as Exercise[],
   routines: [] as Routine[],
 };
@@ -30,7 +32,7 @@ const screens: Record<string, Screen> = {};
 export const screen = (name: string, draw: Screen) => { screens[name] = draw; };
 
 const TABS = [['home', 'Home'], ['sessions', 'Sessions'], ['exercises', 'Exercises'], ['settings', 'Settings']] as const;
-const OWNER: Record<string, string> = { session: 'home', past: 'sessions', exercise: 'exercises' };
+const OWNER: Record<string, string> = { session: 'home', past: 'sessions', exercise: 'exercises', server: 'settings' };
 
 const where = () => {
   const [name = '', ...rest] = location.hash.slice(2).split('/');
@@ -42,7 +44,7 @@ export function draw(): void {
   const { name, arg } = where();
   const tab = OWNER[name] ?? name;
   render(html`
-    <main>${chosen ? screens[name]!(arg) : screens.welcome!('')}</main>
+    <main>${chosen || name === 'server' ? screens[name]!(arg) : screens.welcome!('')}</main>
     ${chosen ? html`<nav aria-label="Main">${TABS.map(([id, label]) => html`
       <a href="#/${id}" aria-current=${tab === id ? 'page' : nothing}>${label}</a>`)}</nav>` : nothing}
     ${sheet ? html`<div class="shade" @click=${closeSheet}></div>

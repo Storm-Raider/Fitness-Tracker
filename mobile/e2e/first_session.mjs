@@ -25,7 +25,7 @@ try {
   await page.goto(BASE);
   await page.getByText('Where should your training be saved?').waitFor();
   await shot('welcome');
-  check('Your own cloud is shown, and can’t be picked yet', await page.locator('.choice').nth(1).isDisabled());
+  check('Your own cloud is shown, and can’t be picked yet', await page.locator('.choice', { hasText: 'your own cloud' }).isDisabled());
   await page.locator('.choice').first().click();
   await shot('home');
 

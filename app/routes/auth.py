@@ -382,6 +382,7 @@ async def reset_password_post(
         (token,),
     )
     await conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["user_id"],))
+    await conn.execute("DELETE FROM phone_links WHERE user_id = ?", (row["user_id"],))   # phone apps too
     await conn.commit()
     return RedirectResponse(url="/login?reset=1", status_code=303)
 

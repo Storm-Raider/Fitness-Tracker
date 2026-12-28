@@ -9,6 +9,7 @@
     "build": "npm run data && tsc --noEmit && vite build",
     "test": "vitest run",
     "e2e": "node e2e/first_session.mjs",
+    "e2e:server": "node e2e/server.mjs",
     "sync": "npm run build && cap sync"
   },
   "dependencies": {

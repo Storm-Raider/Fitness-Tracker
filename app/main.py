@@ -19,7 +19,7 @@ from app.routes.coach_chat import ChatError, router as coach_chat_router
 import app.db as _db
 from app.utils import backup, coach_plan, oura, oura_sync
 from app.routes import oura as oura_routes
-from app.routes import achievements, analytics, cardio, challenges, coach, dashboard, exercises, export, feedback, import_, journal, metrics, plan, planner, prs, rest_alert, routines, settings, stats, templates, trash, webhooks, workouts
+from app.routes import achievements, analytics, cardio, challenges, coach, dashboard, exercises, export, feedback, import_, journal, metrics, phone, plan, planner, prs, rest_alert, routines, settings, stats, templates, trash, webhooks, workouts
 from app.routes.auth import router as auth_router, COOKIE_NAME, _serializer, _hash_password, _verify_password
 from app.routes.workouts import set_http_client
 
@@ -43,6 +43,7 @@ def _is_exempt(path: str) -> bool:
     return (
         path in _EXEMPT_PATHS
         or path.startswith("/static/")
+        or path.startswith("/api/phone/")      # the phone app's own key, checked in app/routes/phone.py
         or path.startswith("/invite/accept/")
         or path.startswith("/reset-password/")
     )
@@ -276,6 +277,7 @@ app.include_router(trash.router)
 app.include_router(challenges.router)
 app.include_router(oura_routes.router)
 app.include_router(rest_alert.router)
+app.include_router(phone.router)
 
 
 @app.get("/health")
