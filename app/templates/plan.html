@@ -1075,7 +1075,29 @@ if (_SETUP_LAST && _SETUP_LAST.goal) {
 }
 renderSetup();
 
+// Asked once, before the first plan (withdrawn in Settings). Nothing goes to Google,
+// and the unsaved plan stays, until the athlete agrees.
+let _maySendTraining = {{ may_send_training | tojson }};
+function _askToSendTraining() {
+  window.showConfirm(
+    'To write your plan, Zenkai sends Google\'s Gemini API your training history, bodyweight, notes from '
+    + 'sets and your daily log (pain too), sleep, energy and Oura recovery, your coach notes and what you typed here. Your name isn\'t sent. '
+    + 'On Google\'s free tier, Google may use this to improve its products and people there may read it.',
+    async function () {
+      const r = await fetch('/coach/consent', {method: 'POST'}).catch(() => null);
+      if (!r || !r.ok) {
+        const errBox = document.getElementById('ai-result-error');
+        errBox.textContent = 'Could not save that. Check your connection and try again.';
+        errBox.style.display = 'block';
+        return;
+      }
+      _maySendTraining = true;
+      generateAiRoutine();
+    }, {confirmLabel: 'Agree and generate', primary: true});
+}
+
 async function generateAiRoutine() {
+  if (!_maySendTraining) { _askToSendTraining(); return; }
   const days = _setup.days;
   const note = document.getElementById('ai-focus-note').value;
 

@@ -35,6 +35,7 @@ async def _plan_profile(client):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("coach_agreed")
 async def test_generation_sees_a_workout_finished_after_the_cache_was_filled(client, db, monkeypatch):
     assert (await _plan_profile(client))["total_workouts"] == 0     # cache now holds the empty profile
 

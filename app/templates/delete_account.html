@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1">
+  <title>Delete account — Zenkai</title>
+  <link rel="manifest" href="/static/manifest.json">
+  <meta name="theme-color" content="#eef1ec">
+  <meta name="color-scheme" content="light">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <style>
+{% include "partials/auth_style.html" %}
+    h2 { margin-bottom: 0.4rem; }
+    .description {
+      font-size: var(--t-body);
+      color: var(--muted);
+      margin-bottom: 1.25rem;
+    }
+    .flash-success { margin-bottom: 0; }
+    .btn-delete { background: var(--danger); color: #ffffff; }
+    .btn-delete:hover { background: #b32f26; }
+    .back-link {
+      text-align: center;
+      margin-top: 1rem;
+    }
+    .back-link a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 0.5rem;
+      font-size: var(--t-body);
+      font-weight: 600;
+      color: var(--text);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-thickness: 1px;
+    }
+    .back-link a:hover { text-decoration-thickness: 2px; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1 class="wordmark">Zenkai</h1>
+    <p class="tagline">Delete account</p>
+    <div class="card">
+      {% if deleted_id %}
+      <div class="flash-success" role="status">
+        Your account and its data are deleted. Copies in the server's backups are overwritten within about {{ backup_days }} days.
+      </div>
+      {% else %}
+      <h2>Delete your account?</h2>
+      <p class="description">This deletes your Zenkai account and everything in it: sessions, records, routines, plans, body metrics, daily logs and Oura data. It can't be undone.</p>
+      <p class="description">Exercises you added stay in the shared list, without your name. Copies in the server's backups are overwritten within about {{ backup_days }} days.</p>
+      {% if error %}
+      <div class="flash-error" role="alert">{{ error }}</div>
+      {% endif %}
+      <form method="post" action="/delete-account">
+        <div>
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username"
+                 autocomplete="username" autocapitalize="none"
+                 value="{{ prefill_username | e }}" required>
+        </div>
+        <div>
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password"
+                 autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn-primary btn-delete">Delete my account</button>
+      </form>
+      {% endif %}
+    </div>
+    <p class="back-link">
+      {% if deleted_id %}<a href="/login">Go to sign in</a>
+      {% else %}<a href="/forgot-password">Forgot password?</a> <a href="/">Keep my account</a>{% endif %}
+    </p>
+  </main>
+  {% if deleted_id %}
+  <script>
+    // This phone's copies: pages saved for offline, and what was kept for this person.
+    if ('caches' in window) caches.delete('zenkai-pages-v1');
+    try {
+      ['zenkai_unsent_sets_{{ deleted_id }}', 'zenkai_supersets_{{ deleted_id }}', 'bmi_height_cm'].forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
+  </script>
+  {% endif %}
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js');
+    }
+  </script>
+</body>
+</html>

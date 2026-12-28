@@ -70,6 +70,11 @@ async def settings_get(
     ) as cur:
         user_row = dict(await cur.fetchone())
 
+    async with conn.execute(
+        "SELECT coach_plan_ack_at, coach_chat_ack_at FROM user_settings WHERE user_id = ?", (current_user["id"],)
+    ) as cur:
+        acks = await cur.fetchone()
+
     success = request.query_params.get("success")
     return templates.TemplateResponse(request, "settings.html", {
         "user": dict(current_user),
@@ -78,6 +83,7 @@ async def settings_get(
         "email_errors": {},
         "password_errors": {},
         "oura": await _oura_card(conn, current_user["id"], request),
+        "sends_to_google": bool(acks and any(acks)),
         "backups": backup.status(backup.db_path()) if current_user["is_admin"] else None,
     })
 

@@ -105,6 +105,13 @@ async def seed_test_user(db_conn):
 
 
 @pytest_asyncio.fixture
+async def coach_agreed(db_conn, seed_test_user):
+    """User 1 agreed that plans send training to Google (tests/test_coach_consent.py)."""
+    await db_conn.execute(
+        "INSERT INTO user_settings(user_id, coach_plan_ack_at) VALUES (1, '2026-01-01 00:00:00')")
+
+
+@pytest_asyncio.fixture
 async def client(db_conn, seed_test_user):
     await _seed_session(db_conn, user_id=1, sid="test-sid-1")
     set_http_client(None)
