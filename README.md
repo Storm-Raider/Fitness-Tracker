@@ -47,6 +47,8 @@ No cloud. No subscription. No telemetry. SQLite file on your Pi.
 
 ---
 
+The iPhone and Android store app is being built in [`mobile/`](mobile/README.md). It is separate from this website.
+
 ## Requirements
 
 - Raspberry Pi (any model with Docker) or any Linux machine
