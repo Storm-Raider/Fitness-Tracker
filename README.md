@@ -36,6 +36,7 @@ Open `http://<your-pi-ip>:8000`
 - **Volume tracking** — live kg total per session; 7-day volume on the dashboard.
 - **Rest timer** — countdown after each logged set, adjustable.
 - **Supersets** — pair two exercises; the screen switches between them and rests once per round.
+- **Machine taken?** — one tap lists similar exercises; the one you pick takes over the sets you have left, for that session only.
 - **Rest alerts** — a notification when the rest ends with the phone locked. Turn it on per device in Settings; see [Rest alerts](#rest-alerts).
 - **Body metrics** — log weight, body measurements, and calories alongside workouts. Height and measurements display in cm or in — stored as cm, converted client-side per your preference.
 - **CSV export / import** — one-click download; import history from Strong.

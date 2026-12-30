@@ -9,6 +9,7 @@ from app.data.exercises import infer_muscle_and_category
 from app.db import get_db, write_tx
 from app.routes.auth import get_current_user
 from app.utils.coach_plan import invalidate_exercise_caches, validate_exercise_name
+from app.utils.movement import is_substitute, movement
 from app.utils.pr_utils import bodyweight_bests, bw_key
 from app.utils.render import templates
 
@@ -252,7 +253,7 @@ async def list_exercises_json(
 
     async with conn.execute(
         """
-        SELECT e.id, e.name, e.equipment, e.log_type, e.tier, em.muscle, em.is_primary,
+        SELECT e.id, e.name, e.category, e.equipment, e.log_type, e.tier, em.muscle, em.is_primary,
                json_extract(e.images, '$[0]') AS thumb,
                COALESCE(json_array_length(e.instructions), 0) AS n_steps,
                (SELECT COUNT(*) FROM work_sets s WHERE s.exercise_id = e.id AND s.user_id = :uid) AS uses
@@ -271,6 +272,8 @@ async def list_exercises_json(
                             "is_bodyweight": r["equipment"] == "Bodyweight",
                             "is_time": r["log_type"] == "time",
                             "is_barbell": r["equipment"] == "Barbell", "muscles": [],
+                            "equipment": r["equipment"],
+                            "is_substitute": is_substitute(r["category"]),
                             "tier": r["tier"] or 1, "uses": r["uses"] or 0,
                             "thumb": r["thumb"],
                             "has_howto": bool(r["n_steps"] or r["thumb"])}
@@ -279,6 +282,8 @@ async def list_exercises_json(
                 {"name": r["muscle"], "is_primary": bool(r["is_primary"])}
             )
     exercises_list = list(_ex.values())
+    for ex in exercises_list:
+        ex["movement"] = movement(ex["name"], {m["name"] for m in ex["muscles"] if m["is_primary"]})
 
     async with conn.execute(
         """
