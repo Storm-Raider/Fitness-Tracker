@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 STATIC = Path(__file__).parent.parent / "app" / "static"
-GUARDED = ["plan_view.js", "sheet.js", "coach_chat.js"]
+GUARDED = ["plan_view.js", "sheet.js", "coach_chat.js", "exercise_notes.js"]
 REQUIRED = set(GUARDED)
 
 FORBIDDEN = re.compile(

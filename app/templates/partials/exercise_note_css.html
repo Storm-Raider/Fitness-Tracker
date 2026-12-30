@@ -1,0 +1,13 @@
+{# The note box drawn by static/exercise_notes.js: exercise page and session. #}
+<style>
+  .xnote[hidden] { display: none; }
+  .xnote .btn { min-height: 44px; }
+  .xnote-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .xnote-body { min-width: 0; }
+  .xnote-lbl { display: block; margin: 0; font-size: var(--t-label); font-weight: 400; color: var(--muted); }
+  .xnote-lbl:empty { display: none; }
+  .xnote-text { margin: 0; font-size: var(--t-body); line-height: 1.5; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .xnote-form textarea { display: block; width: 100%; min-height: 72px; margin-top: 4px; font-size: 16px; line-height: 1.5; resize: vertical; }
+  .xnote-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .xnote .xnote-btns .btn-primary { min-height: 56px; }
+</style>

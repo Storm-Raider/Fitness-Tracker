@@ -15,6 +15,10 @@
   .howto-pics.single { grid-template-columns: minmax(0, 1fr); max-width: 400px; }
   .howto-src { margin: 12px 0 0; font-size: var(--t-label); color: var(--muted); }
   .howto-steps { margin: 0; padding-left: 1.4em; display: grid; gap: 8px; font-size: var(--t-body); line-height: 1.5; max-width: 65ch; }
+  .xnote-section { margin-bottom: 40px; }
+  .xnote-section .xnote:has(.xnote-row), .xnote-section .xnote:has(.xnote-form) {
+    padding: 16px; background: var(--surface); border: 1.5px solid var(--text); border-radius: var(--radius); }
+  .xnote-section .xnote-add { width: 100%; }
   .goal { margin-bottom: 40px; }
   .goal [hidden] { display: none; }
   .goal h2 { font-size: var(--t-head); font-weight: 600; margin-bottom: 16px; }
@@ -97,6 +101,18 @@
   </div>
   {% endif %}
 </div>
+
+{# The user's own note, also shown in a session (static/exercise_notes.js) #}
+{% include 'partials/exercise_note_css.html' %}
+<section class="xnote-section" aria-label="Your note">
+  <div class="xnote" id="ex-note"></div>
+</section>
+<script>
+(function() {
+  const box = ExerciseNotes.box(document.getElementById('ex-note'));
+  box.show({{ exercise.id }}, {{ exercise.name | tojson }}, {{ note | tojson }});
+})();
+</script>
 
 {# Strength goal: the weight, the day, and what to aim for next (app/utils/goals.py).
    None for a bodyweight or timed exercise, whose weight isn't what it is about. #}
