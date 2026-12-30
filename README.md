@@ -31,6 +31,7 @@ Open `http://<your-pi-ip>:8000`
 - **Personal records** — PR table on the dashboard; gold badge on every set that beats your best.
 - **Exercise detail** — weight progression sparkline, session history, estimated 1RM.
 - **52-week heatmap** — GitHub-style activity grid. Streak badge next to it.
+- **Strength goals** — set a weight and a date for a lift ("100 kg by 1 June") on its exercise page; Zenkai picks the top set to aim for each session and says whether you're on pace
 - **AI Coach** — Google Gemini (via the [AI Studio API](https://aistudio.google.com)) reads your training history and writes a tailored multi-day routine; pick a goal + days/week, review, and save it straight into your routines. Your training summary is sent to Google to generate the plan — see [AI Coach](#ai-coach-gemini).
 - **Stats page** — weekly volume sparkline (12 weeks), top exercises by set count, muscle coverage for the current week.
 - **Volume tracking** — live kg total per session; 7-day volume on the dashboard.

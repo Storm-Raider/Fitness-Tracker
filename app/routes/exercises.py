@@ -1,4 +1,5 @@
 import json
+from datetime import date, timedelta
 
 import aiosqlite
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -9,6 +10,7 @@ from app.data.exercises import infer_muscle_and_category
 from app.db import get_db, write_tx
 from app.routes.auth import get_current_user
 from app.utils.coach_plan import invalidate_exercise_caches, validate_exercise_name
+from app.utils.goals import goals
 from app.utils.movement import is_substitute, movement
 from app.utils.pr_utils import bodyweight_bests, bw_key
 from app.utils.render import templates
@@ -27,6 +29,7 @@ class ExerciseIn(BaseModel):
 
 class GoalIn(BaseModel):
     target_kg: float = Field(gt=0, le=1000)
+    target_date: date | None = None
 
 
 _MUSCLE_ORDER = ["Chest", "Back", "Legs", "Shoulders", "Biceps", "Triceps", "Abs", "Forearms"]
@@ -319,7 +322,8 @@ async def list_exercises_json(
     ) as cur:
         best_e1rm = {str(r["exercise_id"]): round(r["best"], 1) for r in await cur.fetchall() if r["best"]}
 
-    return JSONResponse({"exercises": exercises_list, "last_sets": last_sets, "best_e1rm": best_e1rm})
+    return JSONResponse({"exercises": exercises_list, "last_sets": last_sets, "best_e1rm": best_e1rm,
+                         "goals": await goals(conn, current_user["id"], exclude_workout=exclude_workout)})
 
 
 @router.post("/exercises", status_code=201)
@@ -400,12 +404,8 @@ async def exercise_detail(
 
     uid = current_user["id"]
 
-    async with conn.execute(
-        "SELECT target_kg FROM exercise_goals WHERE user_id = ? AND exercise_id = ?",
-        (uid, exercise_id),
-    ) as cur:
-        _goal = await cur.fetchone()
-    exercise_goal_kg = _goal["target_kg"] if _goal else None
+    goal = (await goals(conn, uid, exercise_id)).get(exercise_id)
+    can_have_goal = exercise["equipment"] != "Bodyweight" and first["ex_log_type"] != "time"
 
     async with conn.execute(
         """
@@ -441,7 +441,9 @@ async def exercise_detail(
             "pr_kg": None,
             "total_sets": 0,
             "total_volume": 0,
-            "exercise_goal_kg": exercise_goal_kg,
+            "goal": goal,
+            "can_have_goal": can_have_goal,
+            "today": date.today().isoformat(),
             "is_bw": exercise["equipment"] == "Bodyweight",
             "user": dict(current_user),
         })
@@ -490,7 +492,9 @@ async def exercise_detail(
         "pr_kg": pr_kg,
         "total_sets": total_sets,
         "total_volume": total_volume,
-        "exercise_goal_kg": exercise_goal_kg,
+        "goal": goal,
+        "can_have_goal": can_have_goal,
+        "today": date.today().isoformat(),
         "user": dict(current_user),
         "is_bw": is_bw,
         "bw": bw,
@@ -507,13 +511,18 @@ async def set_exercise_goal(
     async with conn.execute("SELECT 1 FROM exercises WHERE id = ?", (exercise_id,)) as cur:
         if not await cur.fetchone():
             raise HTTPException(status_code=404, detail="Exercise not found")   # not a FK 500
+    # A day of slack: the phone can be in a time zone behind the server's.
+    if body.target_date and body.target_date < date.today() - timedelta(days=1):
+        raise HTTPException(status_code=422, detail="Pick a date in the future")
+    by = body.target_date.isoformat() if body.target_date else None
     await conn.execute(
-        "INSERT INTO exercise_goals(user_id, exercise_id, target_kg) VALUES(?,?,?) "
-        "ON CONFLICT(user_id, exercise_id) DO UPDATE SET target_kg=excluded.target_kg",
-        (current_user["id"], exercise_id, body.target_kg),
+        "INSERT INTO exercise_goals(user_id, exercise_id, target_kg, target_date) VALUES(?,?,?,?) "
+        "ON CONFLICT(user_id, exercise_id) DO UPDATE SET target_kg=excluded.target_kg, "
+        "target_date=excluded.target_date",
+        (current_user["id"], exercise_id, body.target_kg, by),
     )
     await conn.commit()
-    return JSONResponse({"target_kg": body.target_kg})
+    return JSONResponse({"target_kg": body.target_kg, "target_date": by})
 
 
 @router.delete("/exercises/{exercise_id}/goal", status_code=204)

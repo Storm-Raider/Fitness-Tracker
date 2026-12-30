@@ -466,6 +466,8 @@ _MIGRATIONS = [
     # When the user agreed that generating a plan sends their training to Google. Apart
     # from coach_chat_ack_at: the chat's note doesn't cover everything a plan sends.
     "ALTER TABLE user_settings ADD COLUMN coach_plan_ack_at TEXT",
+    # Strength goals (app/utils/goals.py): the day to reach it by, YYYY-MM-DD, or NULL.
+    "ALTER TABLE exercise_goals ADD COLUMN target_date TEXT",
 ]
 
 

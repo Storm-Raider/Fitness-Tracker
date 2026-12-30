@@ -224,6 +224,8 @@
 }
 .ex-hero-cue { font-size: var(--t-body); color: var(--muted); margin-top: 0.25rem; }
 .ex-hero-cue span { display: block; }
+.ex-hero-hint .goal-done { background: var(--hi); color: var(--text); padding: 0 4px; font-weight: 600; }
+.ex-hero-hint .goal-why { flex-basis: 100%; }
 .overload-chips { display: none; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.55rem; }
 .overload-chip {
   font-family: var(--f-display);
@@ -1275,6 +1277,8 @@ document.getElementById('tpl-name-input')?.addEventListener('keydown', e => { if
       Target <span class="last-val" id="target-text"></span>
     </div>
     <div id="target-cue" class="ex-hero-cue" style="display:none;"></div>
+    {# The user's own strength goal and today's set toward it (app/utils/goals.py) #}
+    <div id="goal-hint" class="ex-hero-hint" style="display:none;"></div>
     <div id="overload-chips" class="overload-chips"></div>
   </div>
 
@@ -1552,6 +1556,7 @@ const _CUR_EX_KEY = `zenkai_cur_ex_${WORKOUT_ID}`;
 const IS_FINISHED = {{ 'true' if is_finished else 'false' }};
 let exercises = [];
 let lastSets = {};       // exercise id -> its latest set from before this session
+let goals = {};          // exercise id -> the user's strength goal and today's aim
 let bestE1rm = {};       // exercise id -> best estimated 1RM (kg) from before this session
 let selectedMuscleGroup = '';
 
@@ -1771,6 +1776,7 @@ function renderCurrentSets(justId) {
     _attachSwipe(row, () => deleteSet(s.id));
     box.appendChild(row);
   });
+  _showGoal();
   // The +2.5 kg / +1 rep shortcuts are for the first working set; after it, the tick repeats.
   const chips = document.getElementById('overload-chips');
   if (chips) chips.style.display = !nWork && !_warm && chips.childElementCount ? 'flex' : 'none';
@@ -2758,6 +2764,7 @@ async function loadExercises() {
     exercises = data.exercises;
     lastSets  = data.last_sets || {};
     bestE1rm  = data.best_e1rm || {};
+    goals     = data.goals || {};
     _populateMuscleDropdown(exercises);
     if (!_resumePicked && !_currentExId()) {
       // Pick up where the user was (this tab, this session), else the last
@@ -3112,7 +3119,7 @@ function _showReadyChip(t) {
   const old = chips.querySelector('.ready-chip');
   if (old) old.remove();
   const r = t && t.ready;
-  if (!r) return;
+  if (!r || _goalAim()) return;   // a goal's own aim is the one step to press
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'overload-chip ready-chip';
@@ -3129,6 +3136,38 @@ function _showReadyChip(t) {
     b.onclick = () => { document.getElementById('reps-input').value = top; };
   }
   chips.prepend(b);
+}
+
+// The goal line, "Goal 100 kg by 1 Jun", and a chip that fills today's set in. Once
+// a set is logged the chips are gone and the line names today's set instead. Drawn with the sets, so lifting the goal weight (or fixing a typo) shows.
+function _goalAim() {
+  const g = goals[String(_currentExId())];
+  return g && g.aim && g.aim[getAppUnit()] ? g.aim[getAppUnit()] : null;
+}
+function _showGoal() {
+  const hint = document.getElementById('goal-hint'), chips = document.getElementById('overload-chips');
+  if (!hint || !chips) return;
+  chips.querySelector('.goal-chip')?.remove();
+  const id = _currentExId(), g = goals[String(id)];
+  hint.style.display = g ? 'flex' : 'none';
+  hint.textContent = '';
+  if (!g) return;
+  const unit = getAppUnit(), aim = _goalAim();
+  const add = (text, cls) => { const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = text; hint.appendChild(s); };
+  const reached = g.reached || _workSetsOf(id).some(s => s.reps > 0 && s.weight_kg >= g.target_kg - 0.05);
+  add('Goal');
+  add(fmtWeight(g.target_kg, unit) + (g.date_label ? ` by ${g.date_label}` : ''), 'last-val');
+  if (reached) { add('Reached', 'goal-done'); return; }
+  if (aim) {
+    if (_workSetsOf(id).length) { add('· today'); add(`${aim[0]} ${unit} × ${aim[1]}`, 'last-val'); }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'overload-chip ready-chip goal-chip';
+    b.textContent = `Aim for ${aim[0]} ${unit} × ${aim[1]}`;
+    b.onclick = () => applyOverload(aim[0], aim[1]);
+    chips.prepend(b);
+  }
+  if (g.aim && g.aim.why) add(g.aim.why, 'goal-why');
 }
 
 function applyOverload(weight, reps) {
