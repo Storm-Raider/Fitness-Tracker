@@ -1102,7 +1102,7 @@
     (function () {
       if (!('serviceWorker' in navigator) || !('caches' in window) || !navigator.onLine) return;
       if (navigator.connection && navigator.connection.saveData) return;
-      if (/^\/(login|logout|forgot-password|reset-password|invite\/accept)/.test(location.pathname)) return;
+      if (/^\/(login|logout|forgot-password|reset-password|delete-account|invite\/accept)/.test(location.pathname)) return;
       var KEY = 'zk-exercise-media-day', today = new Date().toDateString();
       try { if (localStorage.getItem(KEY) === today) return; } catch (e) {}
       setTimeout(function () {

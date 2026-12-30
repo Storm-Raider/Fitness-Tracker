@@ -37,6 +37,7 @@ Open `http://<your-pi-ip>:8000`
 - **Volume tracking** — live kg total per session; 7-day volume on the dashboard.
 - **Rest timer** — countdown after each logged set, adjustable.
 - **Supersets** — pair two exercises; the screen switches between them and rests once per round.
+- **Machine taken?** — one tap lists similar exercises; the one you pick takes over the sets you have left, for that session only.
 - **Rest alerts** — a notification when the rest ends with the phone locked. Turn it on per device in Settings; see [Rest alerts](#rest-alerts).
 - **Body metrics** — log weight, body measurements, and calories alongside workouts. Height and measurements display in cm or in — stored as cm, converted client-side per your preference.
 - **CSV export / import** — one-click download; import history from Strong.
@@ -100,6 +101,8 @@ Zenkai uses invite-only registration. As admin:
 3. Send it to the person — they click it, set a username and password, done
 
 Each user sees only their own workouts, PRs, and metrics. Global routines and the exercise library are shared.
+
+**Deleting an account:** each user can delete their own in Settings, or at `/delete-account` without signing in. Everything stored for them goes at once; the backups keep their copies until they are overwritten (`KEEP_DAYS`, and `MIRROR_KEEP` with a second copy). If you restore a backup from before a deletion, that account comes back, so delete it again. The admin account comes from `.env` and can't be deleted this way.
 
 ---
 
@@ -211,7 +214,8 @@ working. `scripts/coach_eval.py` is a manual live evaluation of generation and c
 
 **Privacy:** the prompt — your training history, set notes, RPE trend, journal
 wellness entries and injury flags — is sent to Google. Chat messages and your coach
-notes are sent too, which is why the chat asks each person to acknowledge that once.
+notes are sent too. Zenkai asks each person before their first plan and again before their first
+chat, and Settings → *Coach and Google* withdraws both.
 Google's [Gemini API terms](https://ai.google.dev/gemini-api/terms) (checked 2026-10-09)
 say that on the **free (unpaid) tier** Google uses what you send to improve its products,
 **human reviewers may read it** (disconnected from your account first), and you should
