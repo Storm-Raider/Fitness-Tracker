@@ -104,10 +104,12 @@ Five sizes, one job each. Nothing else.
 - **Header:** session name, the live line (red dot · elapsed · sets · volume), ⋯, Finish.
 - **Exercise strip:** chips. Done ones ticked, the current one filled ink, planned ones dashed.
 - **Plan setup:** days and session length are rows of equal toggle buttons (pressed = ink fill). Equipment is a 3-column grid of tiles with Zenkai's own line pictograms (`partials/equipment_icon.html`, 24px grid, 1.75px ink stroke); a picked tile gets an ink outline, a highlighter fill behind its icon and a check badge, an unpicked one a faded icon. Presets are dashed pills. Focus muscles are toggle buttons beside the body map, which mirrors them in highlighter.
+- **Exercise detail, Strength goal:** above How to do it. One box: the goal (data size) with its date, a trace-blue bar for the heaviest set so far, the next set to aim for, then the pace as a label.
 - **Exercise detail, How to do it:** a level label, then the two photos side by side (Start, Finish, 13px captions), then numbered steps at body size. On the Exercises list, the long tail of each muscle folds under a dashed "N more … exercises" box that search opens.
 - **The exercise box:** name (display), muscles, last time, then the set table. Logged sets are rows with a filled round tick. The set you are on is highlighter yellow with an ink outline, two white 56px fields and the 56px log tick. Then effort (Easy, Medium, Hard, Max: the boxed toggle) and a note.
 - **Warm-up:** one on/off button under the set you are on (ink outline; ink fill and a tick when on), and the same button in a logged set's editor. A warm-up's row says W where the set number goes, in pencil, and isn't counted anywhere.
 - **Superset:** a second on/off button beside Warm-up, same style; it opens the exercise picker to choose the partner. Below the two buttons, one label line says what follows the next set. In the strip the two chips sit side by side, joined by a 3px ink line.
+- **Goal:** with a strength goal set, one line under the target, "Goal 100 kg by 1 Jun", then why if today isn't a step up. An ink chip, "Aim for 82.5 kg × 5", fills the set in and takes the place of "Ready for"; once a set is logged the line names it instead. Reached gets the highlighter.
 - **The rest timer** is pinned above the tab bar: ink, a white countdown at display size, −30 / +30 / Skip, and a yellow line that shrinks as time runs down.
 
 ## Components
@@ -123,7 +125,7 @@ Five sizes, one job each. Nothing else.
 
 - WCAG 2.1 AA. Text at least 4.5:1 (check E5), UI outlines at least 3:1. Touch targets at least 44px, primary actions at least 56px (E3). No text under 13px (E4).
 - Taps and field focus never zoom the page (the user, 2026-11-02): the viewport sets `maximum-scale=1` (not `user-scalable=no`) and `touch-action: manipulation` covers the whole page. iOS Safari still allows pinch-zoom. Typed field text stays 16px. Reflow at 320px (E8). Reduced motion respected (E9).
-- Keep `scripts/e2e/` green: `ui_usability`, `a11y`, `no_overflow`, `js_errors`, `confirm_sheet`, `sheet_drag`, `journal_zero`, `warmup`, `superset`, `offline`.
+- Keep `scripts/e2e/` green: `ui_usability`, `a11y`, `no_overflow`, `js_errors`, `confirm_sheet`, `sheet_drag`, `journal_zero`, `warmup`, `superset`, `goals`, `offline`.
 
 ## Decisions Log
 

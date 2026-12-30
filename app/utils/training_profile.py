@@ -246,7 +246,7 @@ async def build_profile(conn: aiosqlite.Connection, uid: int, *, fresh: bool = F
     # User-set strength targets — plan should progress toward these.
     async with conn.execute(
         """
-        SELECT e.name, eg.target_kg
+        SELECT e.name, eg.target_kg, eg.target_date
         FROM exercise_goals eg
         JOIN exercises e ON e.id = eg.exercise_id
         WHERE eg.user_id = ?

@@ -500,7 +500,8 @@ def athlete_context(profile: dict, goal: str) -> list[str]:
     # User-set strength targets — plan should progress toward these
     goals_list = profile.get("exercise_goals") or []
     if goals_list:
-        goal_parts = [f"{g['name']} → {g['target_kg']} kg" for g in goals_list]
+        goal_parts = [f"{g['name']} → {g['target_kg']} kg" + (f" by {g['target_date']}" if g.get("target_date") else "")
+                      for g in goals_list]
         lines.append(
             "- ATHLETE STRENGTH GOALS (design the plan to progress toward these): "
             + "; ".join(goal_parts) + "."

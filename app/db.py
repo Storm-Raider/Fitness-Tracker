@@ -463,6 +463,8 @@ _MIGRATIONS = [
     # tests/test_warmup_sets.py lists which code may read `sets` directly.
     "ALTER TABLE sets ADD COLUMN is_warmup INTEGER NOT NULL DEFAULT 0",
     "CREATE VIEW IF NOT EXISTS work_sets AS SELECT * FROM sets WHERE is_warmup = 0",
+    # Strength goals (app/utils/goals.py): the day to reach it by, YYYY-MM-DD, or NULL.
+    "ALTER TABLE exercise_goals ADD COLUMN target_date TEXT",
 ]
 
 
