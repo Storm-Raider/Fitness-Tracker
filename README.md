@@ -100,6 +100,8 @@ Zenkai uses invite-only registration. As admin:
 
 Each user sees only their own workouts, PRs, and metrics. Global routines and the exercise library are shared.
 
+**Deleting an account:** each user can delete their own in Settings, or at `/delete-account` without signing in. Everything stored for them goes at once; the backups keep their copies until they are overwritten (`KEEP_DAYS`, and `MIRROR_KEEP` with a second copy). If you restore a backup from before a deletion, that account comes back, so delete it again. The admin account comes from `.env` and can't be deleted this way.
+
 ---
 
 ## Configuration
@@ -210,7 +212,8 @@ working. `scripts/coach_eval.py` is a manual live evaluation of generation and c
 
 **Privacy:** the prompt — your training history, set notes, RPE trend, journal
 wellness entries and injury flags — is sent to Google. Chat messages and your coach
-notes are sent too, which is why the chat asks each person to acknowledge that once.
+notes are sent too. Zenkai asks each person before their first plan and again before their first
+chat, and Settings → *Coach and Google* withdraws both.
 Google's [Gemini API terms](https://ai.google.dev/gemini-api/terms) (checked 2026-10-09)
 say that on the **free (unpaid) tier** Google uses what you send to improve its products,
 **human reviewers may read it** (disconnected from your account first), and you should

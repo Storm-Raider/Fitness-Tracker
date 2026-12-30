@@ -174,6 +174,7 @@ async def plan_page(
             "draft_plan": draft_plan,
             "progress": progress,
             "llm_available": gemini.is_configured(),
+            "may_send_training": await coach.may_send_training(conn, uid),
             # Shown under the profile: how recovery moves the next plan's accessory volume.
             "volume_note": volume_note(profile) if profile else None,
             # The chat panel is not rendered at all when switched off (COACH_CHAT_ENABLED=false)

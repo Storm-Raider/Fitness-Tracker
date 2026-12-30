@@ -33,7 +33,10 @@ DATABASE_PATH = os.environ.get("DATABASE_PATH", "/data/fitness.db")
 
 # /oura/callback: Oura's redirect back arrives without the SameSite=Strict
 # cookie; the route authenticates by its signed single-use state (app/routes/oura.py).
-_EXEMPT_PATHS = {"/health", "/login", "/logout", "/sw.js", "/forgot-password", "/oura/callback"}
+# /delete-account: works signed out too, so there is an address to give someone; the
+# form asks for the username and password itself.
+_EXEMPT_PATHS = {"/health", "/login", "/logout", "/sw.js", "/forgot-password", "/oura/callback",
+                 "/delete-account"}
 
 
 def _is_exempt(path: str) -> bool:

@@ -203,6 +203,7 @@ def test_prompt_states_the_setup(monkeypatch):
 # ── a whole generation with the setup (model faked) ──────────────────
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("coach_agreed")
 async def test_generation_honours_the_setup_and_remembers_it(client, db, monkeypatch):
     from app.routes import coach
     from tests.test_coach import _generate

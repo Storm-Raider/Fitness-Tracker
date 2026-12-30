@@ -42,6 +42,14 @@ def cancel_all() -> None:
     _gone.clear()
 
 
+def forget_user(uid: int) -> None:
+    """Drop the user's waiting alerts (their account is being deleted)."""
+    for who in [w for w in _waiting if w[0] == uid]:
+        _cancel(who)
+    for who in [w for w in _last_seq if w[0] == uid]:
+        del _last_seq[who]
+
+
 class Device(BaseModel):
     endpoint: str = Field(max_length=1000)
     # Counts up on the device, so requests that arrive out of order don't undo a newer one.
