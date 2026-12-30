@@ -1088,6 +1088,7 @@
     {# Sets logged without signal, waiting on this phone (static/set_queue.js) #}
     <div id="unsent-sets" class="unsent-sets" hidden></div>
     <script src="{{ static_url('set_queue.js') }}" data-user="{{ user.id }}"></script>
+    <script src="{{ static_url('exercise_notes.js') }}" data-user="{{ user.id }}"></script>
     {% endif %}
     {% block content %}{% endblock %}
   </main>

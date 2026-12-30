@@ -468,6 +468,13 @@ _MIGRATIONS = [
     "ALTER TABLE user_settings ADD COLUMN coach_plan_ack_at TEXT",
     # Strength goals (app/utils/goals.py): the day to reach it by, YYYY-MM-DD, or NULL.
     "ALTER TABLE exercise_goals ADD COLUMN target_date TEXT",
+    # The user's own note on an exercise (seat height, grip), shown whenever they do it.
+    """CREATE TABLE IF NOT EXISTS exercise_notes (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        exercise_id INTEGER NOT NULL REFERENCES exercises(id),
+        note TEXT NOT NULL,
+        PRIMARY KEY (user_id, exercise_id)
+    )""",
 ]
 
 
@@ -581,7 +588,7 @@ async def init_db(conn: aiosqlite.Connection) -> None:
     # Retire deprecated junk exercises — but ONLY when nothing references them.
     # Runs after the global routines are re-seeded above (so their stale rows are
     # gone first). Any exercise a user actually trained (sets), or that lives in a
-    # user routine / template / cardio log / goal, is left untouched.
+    # user routine / template / cardio log / goal / note, is left untouched.
     for name in RETIRED_EXERCISES:
         async with conn.execute("SELECT id FROM exercises WHERE name=?", (name,)) as _c:
             _row = await _c.fetchone()
@@ -593,7 +600,8 @@ async def init_db(conn: aiosqlite.Connection) -> None:
             "     + (SELECT COUNT(*) FROM routine_exercises WHERE exercise_id=:e)"
             "     + (SELECT COUNT(*) FROM workout_template_exercises WHERE exercise_id=:e)"
             "     + (SELECT COUNT(*) FROM cardio_logs WHERE exercise_id=:e)"
-            "     + (SELECT COUNT(*) FROM exercise_goals WHERE exercise_id=:e) AS refs",
+            "     + (SELECT COUNT(*) FROM exercise_goals WHERE exercise_id=:e)"
+            "     + (SELECT COUNT(*) FROM exercise_notes WHERE exercise_id=:e) AS refs",
             {"e": eid},
         ) as _c:
             refs = (await _c.fetchone())["refs"]

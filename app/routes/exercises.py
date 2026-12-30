@@ -32,6 +32,16 @@ class GoalIn(BaseModel):
     target_date: date | None = None
 
 
+class NoteIn(BaseModel):
+    note: str = Field(max_length=300)      # as MAX in static/exercise_notes.js
+
+
+async def exercise_notes(conn: aiosqlite.Connection, uid: int) -> dict[int, str]:
+    """The user's own notes by exercise id."""
+    async with conn.execute("SELECT exercise_id, note FROM exercise_notes WHERE user_id = ?", (uid,)) as cur:
+        return {r["exercise_id"]: r["note"] for r in await cur.fetchall()}
+
+
 _MUSCLE_ORDER = ["Chest", "Back", "Legs", "Shoulders", "Biceps", "Triceps", "Abs", "Forearms"]
 
 
@@ -323,6 +333,7 @@ async def list_exercises_json(
         best_e1rm = {str(r["exercise_id"]): round(r["best"], 1) for r in await cur.fetchall() if r["best"]}
 
     return JSONResponse({"exercises": exercises_list, "last_sets": last_sets, "best_e1rm": best_e1rm,
+                         "notes": await exercise_notes(conn, current_user["id"]),
                          "goals": await goals(conn, current_user["id"], exclude_workout=exclude_workout)})
 
 
@@ -405,6 +416,7 @@ async def exercise_detail(
     uid = current_user["id"]
 
     goal = (await goals(conn, uid, exercise_id)).get(exercise_id)
+    note = (await exercise_notes(conn, uid)).get(exercise_id, "")
     can_have_goal = exercise["equipment"] != "Bodyweight" and first["ex_log_type"] != "time"
 
     async with conn.execute(
@@ -442,6 +454,7 @@ async def exercise_detail(
             "total_sets": 0,
             "total_volume": 0,
             "goal": goal,
+            "note": note,
             "can_have_goal": can_have_goal,
             "today": date.today().isoformat(),
             "is_bw": exercise["equipment"] == "Bodyweight",
@@ -493,6 +506,7 @@ async def exercise_detail(
         "total_sets": total_sets,
         "total_volume": total_volume,
         "goal": goal,
+        "note": note,
         "can_have_goal": can_have_goal,
         "today": date.today().isoformat(),
         "user": dict(current_user),
@@ -536,3 +550,28 @@ async def delete_exercise_goal(
         (current_user["id"], exercise_id),
     )
     await conn.commit()
+
+
+@router.put("/exercises/{exercise_id}/note", status_code=200)
+async def set_exercise_note(
+    exercise_id: int,
+    body: NoteIn,
+    conn: aiosqlite.Connection = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Save the user's note on an exercise; an empty one removes it."""
+    async with conn.execute("SELECT 1 FROM exercises WHERE id = ?", (exercise_id,)) as cur:
+        if not await cur.fetchone():
+            raise HTTPException(status_code=404, detail="Exercise not found")
+    note = body.note.strip()
+    if note:
+        await conn.execute(
+            "INSERT INTO exercise_notes(user_id, exercise_id, note) VALUES(?,?,?) "
+            "ON CONFLICT(user_id, exercise_id) DO UPDATE SET note=excluded.note",
+            (current_user["id"], exercise_id, note),
+        )
+    else:
+        await conn.execute("DELETE FROM exercise_notes WHERE user_id = ? AND exercise_id = ?",
+                           (current_user["id"], exercise_id))
+    await conn.commit()
+    return JSONResponse({"note": note})

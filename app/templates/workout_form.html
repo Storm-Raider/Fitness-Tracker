@@ -3,6 +3,7 @@
 {% block head %}
 <script src="{{ static_url('sheet.js') }}" defer></script>
 <script src="{{ static_url('rest_alert.js') }}" defer></script>
+{% include 'partials/exercise_note_css.html' %}
 <style>
 /* Session screen (DESIGN.md § Layout, "Session screen"): one exercise at a
    time. A strip of this session's exercises sits on top; the current one shows
@@ -222,6 +223,10 @@
   font-size: var(--t-body);
   color: var(--text);
 }
+.ex-hero .xnote { margin-top: 0.45rem; }
+/* No note yet: a quiet link, so the set below stays the thing to press. */
+.ex-hero .xnote:has(.xnote-add) { margin-top: 0; }
+.ex-hero .xnote-add { padding: 0; border: 0; background: none; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 .ex-hero-cue { font-size: var(--t-body); color: var(--muted); margin-top: 0.25rem; }
 .ex-hero-cue span { display: block; }
 .ex-hero-hint .goal-done { background: var(--hi); color: var(--text); padding: 0 4px; font-weight: 600; }
@@ -1268,6 +1273,8 @@ document.getElementById('tpl-name-input')?.addEventListener('keydown', e => { if
         <button type="button" class="ex-change-btn" onclick="openPicker(this)" aria-label="Change exercise">Change</button>
       </div>
     </div>
+    {# The user's own note on this exercise, the same every session (static/exercise_notes.js) #}
+    <div id="ex-note" class="xnote" hidden></div>
     <div id="last-set-hint" class="ex-hero-hint" style="display:none;">
       Last time <span class="last-val" id="last-set-text"></span>
       <span id="e1rm-hint" class="e1rm-hint" style="display:none;">Est. 1RM <span class="last-val num weight-display" id="e1rm-text"></span></span>
@@ -1334,7 +1341,7 @@ document.getElementById('tpl-name-input')?.addEventListener('keydown', e => { if
         </select>
       </div>
       <div class="form-group">
-        <label for="notes-input" class="xl">Note <small>(optional)</small></label>
+        <label for="notes-input" class="xl">Note on this set <small>(optional)</small></label>
         <input type="text" id="notes-input" placeholder="e.g. paused reps, wide grip…">
       </div>
     </div>
@@ -1557,6 +1564,7 @@ const IS_FINISHED = {{ 'true' if is_finished else 'false' }};
 let exercises = [];
 let lastSets = {};       // exercise id -> its latest set from before this session
 let goals = {};          // exercise id -> the user's strength goal and today's aim
+let exNotes = {};        // exercise id -> the user's own note on it
 let bestE1rm = {};       // exercise id -> best estimated 1RM (kg) from before this session
 let selectedMuscleGroup = '';
 
@@ -1777,6 +1785,7 @@ function renderCurrentSets(justId) {
     box.appendChild(row);
   });
   _showGoal();
+  _showExNote();
   // The +2.5 kg / +1 rep shortcuts are for the first working set; after it, the tick repeats.
   const chips = document.getElementById('overload-chips');
   if (chips) chips.style.display = !nWork && !_warm && chips.childElementCount ? 'flex' : 'none';
@@ -2765,6 +2774,7 @@ async function loadExercises() {
     lastSets  = data.last_sets || {};
     bestE1rm  = data.best_e1rm || {};
     goals     = data.goals || {};
+    exNotes   = data.notes || {};
     _populateMuscleDropdown(exercises);
     if (!_resumePicked && !_currentExId()) {
       // Pick up where the user was (this tab, this session), else the last
@@ -3168,6 +3178,35 @@ function _showGoal() {
     chips.prepend(b);
   }
   if (g.aim && g.aim.why) add(g.aim.why, 'goal-why');
+}
+
+// ── The user's note on the exercise ───────────────────────────
+let _noteBox = null;
+function _showExNote() {
+  const root = document.getElementById('ex-note');
+  if (!root) return;
+  _noteBox = _noteBox || ExerciseNotes.box(root);
+  const id = _currentExId();     // none yet for a new exercise: its first set creates it
+  _noteBox.show(id, _currentExName, exNotes[String(id)]);
+}
+// Ask the server again: after a note is saved, so that the copy of the exercise list
+// kept for offline (sw.js) has it, and when the browser's Back brings this page back
+// as it was, from an exercise page where the note may have changed.
+async function _reloadNotes() {
+  try {
+    const r = await fetch(`/api/exercises?exclude_workout=${WORKOUT_ID}`);
+    if (!r.ok || r.redirected) return;
+    exNotes = (await r.json()).notes || {};
+    _showExNote();
+  } catch {}
+}
+if (!IS_FINISHED) {
+  ExerciseNotes.on((type, id, note) => {
+    if (type !== 'saved') return;
+    exNotes[String(id)] = note;
+    _reloadNotes();
+  });
+  window.addEventListener('pageshow', e => { if (e.persisted) _reloadNotes(); });
 }
 
 function applyOverload(weight, reps) {
