@@ -42,6 +42,8 @@ All notable changes to Zenkai are documented here.
 - **Charts no longer use blue, which is reserved for buttons and links.** Single-series charts (dashboard weekly volume, Analytics volume and trend lines, the exercise volume trend) use a new `--data` violet `#9085e9`. Exercise colours on the workout page were re-picked and pass colour-blind separation checks for neighbouring bars. On the dashboard, muscle bars now keep each muscle's colour (they were coloured by rank, so a muscle changed colour when its rank did, and second place was PR gold); the dashboard and the workout page's muscle map share one muscle palette: Chest is magenta, and Triceps and Forearms moved off green (Biceps, Triceps and Forearms were three near-identical greens, and Triceps' teal looked like the cyan used for things that are running). Strength levels on Analytics use one violet scale, brightest at Advanced, with Elite still gold. Plain numbers that were blue (session duration, finish-screen volume, plan sliders) are now text-coloured; the running session's side bar and a challenge's "today" counter are cyan, the colour for things that are running.
 
 ### Fixed
+- **The weekly goal can be changed or removed.** Home hid the button once a goal was set. It now says "Change weekly goal", with Remove next to Save.
+- **Routines are in the phone's More menu.** Only the desktop menu had them.
 - **A finished session lists each exercise once.** Going back to an exercise after another one used to split its sets into several groups.
 - **A failed nightly check opens a GitHub issue.** With `E2E_NOTIFY=github` (the cron line sets it), a failed run opens an issue labelled `nightly-checks` naming the failed checks and their failing lines, or comments on the one already open, and the next clean run closes it.
 - **The login page no longer reloads itself on a first visit.** On a new phone, or after clearing the site's data, the offline worker reloaded every open page as it installed, a moment after the login page opened, and a sign-in already sent was cancelled. It now reloads open pages only when a new version replaces an old one (so a phone stuck on an old page still heals itself).
@@ -64,6 +66,8 @@ All notable changes to Zenkai are documented here.
 - **The Analytics page and the coach agree on which lifts are stalled.** The query was copied into both and had drifted: the coach left out bodyweight exercises (their weight is your bodyweight, so a flat "1RM" means nothing) and Analytics listed them. Both now call one `stalled_lifts()` in `app/utils/pr_utils.py`.
 
 ### Removed
+- Home worked out 18 values it no longer shows (streak, heatmaps, weekly charts, records and more) on every visit. They are gone, also from Home's JSON answer, with the chart and streak code only they used.
+- The old phone menu (always hidden), two page fragments nothing asked for, unused style variables, and two helpers only tests used.
 - Four templates nothing rendered any more (`prs.html`, `stats.html`, `planner.html`, `coach.html`; 1,662 lines). Their URLs still redirect to `/analytics` and `/plan`.
 - `charts.generate_sparkline` (no callers), six unused imports, three f-strings without placeholders, an unused variable in the workout page.
 

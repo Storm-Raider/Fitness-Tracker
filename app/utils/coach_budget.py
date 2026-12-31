@@ -180,11 +180,6 @@ async def flush(conn) -> None:
         logging.warning("coach budget: could not persist the usage counter", exc_info=True)
 
 
-def count_today() -> int:
-    _roll_day()
-    return _s.count
-
-
 # ── chat limiter and single flight ───────────────────────────────────
 
 def _semaphore() -> asyncio.Semaphore:

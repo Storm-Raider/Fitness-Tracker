@@ -1,5 +1,4 @@
 import pytest
-from datetime import datetime, timedelta
 
 
 @pytest.mark.asyncio
@@ -7,22 +6,6 @@ async def test_dashboard_renders(client):
     resp = await client.get("/", headers={"Accept": "text/html"})
     assert resp.status_code == 200
     assert "Zenkai" in resp.text
-
-
-@pytest.mark.asyncio
-async def test_dashboard_computes_streak(client):
-    ex = await client.post("/exercises", json={"name": "Squat"})
-    ex_id = ex.json()["id"]
-    w = await client.post("/workouts", json={"notes": None})
-    w_id = w.json()["id"]
-    await client.post(f"/workouts/{w_id}/sets",
-                      json={"exercise_id": ex_id, "reps": 5, "weight_kg": 100.0})
-
-    # The page's data, not its HTML: Home no longer prints the streak, and the old
-    # check ("streak" anywhere in the page) only passed on an unused CSS class name.
-    resp = await client.get("/")
-    assert resp.status_code == 200
-    assert resp.json()["streak"] == 1
 
 
 @pytest.mark.asyncio
@@ -46,23 +29,14 @@ async def test_dashboard_blocks_present(client):
 
 
 @pytest.mark.asyncio
-async def test_dashboard_avg_duration_none_renders_dash(client):
-    # No workouts with ended_at — avg_duration_min is None; template must show "—" not "None"
-    resp = await client.get("/", headers={"Accept": "text/html"})
-    assert resp.status_code == 200
-    assert "—" in resp.text
-    assert "None" not in resp.text
+async def test_weekly_goal_can_be_changed_and_removed_from_home(client):
+    async def home():
+        return (await client.get("/", headers={"Accept": "text/html"})).text
 
-
-@pytest.mark.asyncio
-async def test_dashboard_avg_duration_shows_minutes(client, db):
-    started = datetime.now() - timedelta(minutes=35)
-    ended = datetime.now()
-    await db.execute(
-        "INSERT INTO workouts(user_id, started_at, ended_at) VALUES (1, ?, ?)",
-        (started.isoformat(), ended.isoformat()),
-    )
-    await db.commit()
-    resp = await client.get("/", headers={"Accept": "text/html"})
-    assert resp.status_code == 200
-    assert "min" in resp.text
+    page = await home()
+    assert "Set a weekly goal" in page and 'onclick="removeGoal()"' not in page
+    await client.post("/settings/goal", json={"sessions": 5})
+    page = await home()
+    assert "Change weekly goal" in page and 'max="14" value="5"' in page and 'onclick="removeGoal()"' in page
+    await client.delete("/settings/goal")
+    assert "Set a weekly goal" in await home()

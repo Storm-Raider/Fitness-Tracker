@@ -1,6 +1,6 @@
 """TODO-EL-8: an HTMX request to any page built with render() must not 500.
 
-render() answers HX-Request with {name}_partial.html, but five pages have no
+render() answers HX-Request with {name}_partial.html, but most pages have no
 partial, so an hx-get or hx-boost to them raised TemplateNotFound. Pages
 without a partial now fall back to the full page.
 """
@@ -8,9 +8,9 @@ import pytest
 
 # Every page whose route calls render(), and whether it ships a partial.
 PAGES = [
-    ("/", True),
+    ("/", False),
     ("/workouts", True),
-    ("/metrics", True),
+    ("/metrics", False),
     ("/achievements", False),
     ("/analytics", False),
     ("/cardio", False),

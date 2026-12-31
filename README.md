@@ -28,14 +28,14 @@ Open `http://<your-pi-ip>:8000`
 - **Exercise library**: 903 exercises. Zenkai's 169 curated lifts plus the public-domain [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (Unlicense), each with step-by-step instructions and a level. Nearly all have start/finish photos (about 17 MB in total). The 189 most common ones (the curated lifts and 20 staples) are listed first. The other 714 stay folded under each muscle until you search. Exercises the database doesn't cover have steps written for Zenkai (`scripts/exercise_db/zenkai_steps.py`), and 26 of them use flat illustrations from RepDB's free tier (`scripts/exercise_db/repdb_map.py`). Exercise data by [RepDB](https://repdb.co). The workout picker ranks your own most-logged exercises first. To rebuild the data: `python3 scripts/exercise_db/build.py <free-exercise-db checkout> <RepDB exercise-dataset checkout>` (it writes `app/data/exercise_db.json` and `app/static/exercises/`, and init_db loads the file on the next start when it has changed).
 - **Cascading filter** — pick a routine → filter by muscle group → tap an exercise chip to select it.
 - **12 pre-built routines** — PPL, Full Body, Upper/Lower, Bro Split — visible to all users.
-- **Personal records** — PR table on the dashboard; gold badge on every set that beats your best.
+- **Personal records** — every lift's best on Analytics; gold badge on every set that beats your best.
 - **Exercise detail** — weight progression sparkline, session history, estimated 1RM.
-- **52-week heatmap** — GitHub-style activity grid. Streak badge next to it.
+- **52-week heatmap** — GitHub-style activity grid on Analytics.
 - **Strength goals** — set a weight and a date for a lift ("100 kg by 1 June") on its exercise page; Zenkai picks the top set to aim for each session and says whether you're on pace
 - **Exercise notes** — seat height, grip and the like, kept with the exercise and shown every time you do it, also without signal
 - **AI Coach** — Google Gemini (via the [AI Studio API](https://aistudio.google.com)) reads your training history and writes a tailored multi-day routine; pick a goal + days/week, review, and save it straight into your routines. Your training summary is sent to Google to generate the plan — see [AI Coach](#ai-coach-gemini).
 - **Stats page** — weekly volume sparkline (12 weeks), top exercises by set count, muscle coverage for the current week.
-- **Volume tracking** — live kg total per session; 7-day volume on the dashboard.
+- **Volume tracking** — live kg total per session; 12-week trend on Analytics.
 - **Rest timer** — countdown after each logged set, adjustable.
 - **Supersets** — pair two exercises; the screen switches between them and rests once per round.
 - **Machine taken?** — one tap lists similar exercises; the one you pick takes over the sets you have left, for that session only.

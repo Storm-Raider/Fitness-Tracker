@@ -48,15 +48,11 @@
       --pr-dim:       #f6e7a1;
       --pr-glow:      rgba(245,213,71,0.55);
       --live:         #b23a26;   /* live-session dot */
-      --live-dim:     #f6e7a1;
-      --live-glow:    rgba(178,58,38,0.25);
       --data:         #1e5bb8;   /* plotted data: trace blue */
       --accent-glow:  rgba(20,20,20,0.2);
       --shadow-sm:    inset 0 0 0 1.5px var(--text);   /* a box's outline, for boxes without a border */
       --shadow:       0 4px 16px rgba(35,38,43,0.12);   /* sheets and toasts only */
       --shadow-lg:    0 12px 36px rgba(20,20,20,0.16);
-      --glow:         0 0 0 3px rgba(20,20,20,0.12);
-      --glow-pr:      0 0 0 3px rgba(140,90,0,0.18);
       --radius:       4px;
       --radius-sm:    4px;
       --radius-xs:    4px;
@@ -65,17 +61,7 @@
       /* Type scale (DESIGN.md): one job per size. */
       --t-label: 13px;  --t-body: 15px;  --t-head: 18px;  --t-data: 22px;  --t-display: 30px;
       --hi: #f5d547;     /* highlighter: today, the newest record */
-      --datum: #b23a26;  /* targets and limits on plots */
       --grid: #dde4db;   /* the paper's grid */
-      /* Spacing scale — 8px base */
-      --sp-2xs:  2px;
-      --sp-xs:   4px;
-      --sp-sm:   8px;
-      --sp-md:   16px;
-      --sp-lg:   24px;
-      --sp-xl:   32px;
-      --sp-2xl:  48px;
-      --sp-3xl:  64px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     /* Prevent double-tap zoom on interactive elements (touch-action doesn't inherit) */
@@ -250,27 +236,6 @@
     }
     nav .nav-user .username:hover { color: var(--accent-hover); }
 
-    /* Hamburger */
-    .nav-hamburger {
-      display: none;
-      margin-left: auto;
-      background: transparent;
-      border: 1px solid var(--border-mid);
-      border-radius: var(--radius-xs);
-      color: var(--text);
-      cursor: pointer;
-      padding: 0.35rem;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .nav-mobile-user { display: none; }
-    nav .nav-links a.nav-more-mobile-link { display: none; }
-
-    @media (max-width: 767px) {
-      .nav-more { display: none; }
-      nav .nav-links a.nav-more-mobile-link { display: flex; }
-    }
     @media (max-width: 767px) {
       /* Desktop nav hidden on mobile — mob-tab-bar handles navigation */
       nav:not(.mob-tab-bar) { display: none !important; }
@@ -964,26 +929,6 @@
           <a href="/settings">Settings</a>
         </div>
       </div>
-      <!-- Mobile-only flat links (hamburger menu) -->
-      <a href="/plan" class="nav-more-mobile-link">Plan</a>
-      <a href="/routines/manage" class="nav-more-mobile-link">Routines</a>
-      <a href="/templates" class="nav-more-mobile-link">Templates</a>
-      <a href="/journal" class="nav-more-mobile-link">Daily log</a>
-      <a href="/cardio" class="nav-more-mobile-link">Cardio</a>
-      <a href="/challenges" class="nav-more-mobile-link">Challenges</a>
-      <a href="/metrics" class="nav-more-mobile-link">Body metrics</a>
-      <a href="/export" class="nav-more-mobile-link">Export</a>
-      <a href="/invite" class="nav-more-mobile-link">Invite</a>
-      <a href="/settings" class="nav-more-mobile-link">Settings</a>
-      <div class="nav-mobile-user">
-        <a href="/settings" class="username">{{ user.username }}</a>
-        <form method="post" action="/logout">
-          <button type="submit" class="btn btn-ghost"
-                  style="min-height:44px;padding:0.35rem 0.75rem;font-size:var(--t-body);">
-            Sign out
-          </button>
-        </form>
-      </div>
     </div>
     <div class="nav-user">
       <a href="/settings" class="username">{{ user.username }}</a>
@@ -994,10 +939,6 @@
         </button>
       </form>
     </div>
-    <button class="nav-hamburger" id="nav-hamburger"
-            onclick="toggleMobileNav()" aria-label="Toggle navigation">
-      <i data-lucide="menu" style="width:20px;height:20px;pointer-events:none;"></i>
-    </button>
   </nav>
   <!-- Mobile bottom tab bar -->
   <nav class="mob-tab-bar" aria-label="Mobile navigation">
@@ -1037,6 +978,10 @@
       <a href="/exercises" class="mob-more-item" data-mob-more-path="/exercises" onclick="closeMobMore()">
         <div class="mob-more-icon"><i data-lucide="layers"></i></div>
         <span>Exercises</span>
+      </a>
+      <a href="/routines/manage" class="mob-more-item" data-mob-more-path="/routines/manage" onclick="closeMobMore()">
+        <div class="mob-more-icon"><i data-lucide="clipboard-list"></i></div>
+        <span>Routines</span>
       </a>
       <a href="/journal" class="mob-more-item" data-mob-more-path="/journal" onclick="closeMobMore()">
         <div class="mob-more-icon"><i data-lucide="notebook-pen"></i></div>
@@ -1297,24 +1242,12 @@
       }
     });
     document.querySelectorAll('.nav-links a').forEach(function(a) {
-      if (a.closest('.nav-mobile-user')) return;
       if (a.closest('#nav-more-dropdown')) return;
       var linkPath = new URL(a.href).pathname;
       var here = location.pathname;
       if (linkPath === '/' ? here === '/' : here === linkPath || here.startsWith(linkPath + '/')) {
         a.classList.add('active');
       }
-    });
-    function toggleMobileNav() {
-      var links = document.getElementById('nav-links');
-      var btn = document.getElementById('nav-hamburger');
-      var open = links.classList.toggle('nav-open');
-      btn.setAttribute('aria-expanded', open);
-    }
-    document.querySelectorAll('#nav-links a').forEach(function(a) {
-      a.addEventListener('click', function() {
-        document.getElementById('nav-links').classList.remove('nav-open');
-      });
     });
     // Mobile More sheet
     function openMobMore() {
