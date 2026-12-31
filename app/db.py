@@ -527,6 +527,7 @@ async def init_db(conn: aiosqlite.Connection) -> None:
                 )
 
     await conn.execute("BEGIN IMMEDIATE")
+    await _copy_templates_to_routines(conn)
     for ex in EXERCISES:
         await conn.execute(
             "INSERT OR IGNORE INTO exercises(name) VALUES (?)", (ex["name"],)
@@ -699,6 +700,33 @@ def clear_db() -> None:
     global _conn, write_lock
     _conn = None
     write_lock = asyncio.Lock()
+
+
+async def _copy_templates_to_routines(conn: aiosqlite.Connection) -> None:
+    """Once: every saved workout template becomes one of its owner's routines
+    (2026-12-31, templates and routines did the same job). The template tables stay
+    as they were, so nothing is lost. Templates without exercises are left out: a
+    routine needs at least one. Runs inside
+    init_db's transaction, so the copies and the marker are saved together."""
+    async with conn.execute("SELECT 1 FROM app_meta WHERE key='templates_to_routines'") as cur:
+        if await cur.fetchone():
+            return
+    async with conn.execute(
+        "SELECT id, user_id, name FROM workout_templates "
+        "WHERE id IN (SELECT template_id FROM workout_template_exercises) ORDER BY id"
+    ) as cur:
+        rows = await cur.fetchall()
+    for t in rows:
+        async with conn.execute("INSERT INTO routines(name, user_id) VALUES (?, ?)", (t["name"], t["user_id"])) as cur:
+            routine_id = cur.lastrowid
+        await conn.execute(
+            "INSERT INTO routine_exercises(routine_id, exercise_id, order_idx) "
+            "SELECT ?, exercise_id, order_idx FROM workout_template_exercises WHERE template_id = ?",
+            (routine_id, t["id"]),
+        )
+    await conn.execute("INSERT INTO app_meta(key, value) VALUES ('templates_to_routines', ?)", (str(len(rows)),))
+    if rows:
+        logging.info("copied %d workout templates into routines", len(rows))
 
 
 async def _seed_exercise_db(conn: aiosqlite.Connection) -> None:

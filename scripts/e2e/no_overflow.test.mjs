@@ -46,7 +46,7 @@ await api('POST', '/metrics', { weight_kg: 80 });
 
 const PAGES = ['/', '/workouts', `/workouts/${live.id}`, `/workouts/${done.id}`, '/exercises',
   `/exercises/${longEx.id}`, '/analytics', '/metrics', '/plan', '/routines/manage', '/cardio',
-  '/journal', '/settings', '/challenges', '/achievements', '/templates'];
+  '/journal', '/settings', '/challenges', '/achievements'];
 
 let failures = 0;
 for (const path of PAGES) {

@@ -36,7 +36,7 @@ ACHIEVEMENTS = [
     {"id": "w_100",        "name": "Dedicated",           "desc": "Complete 100 workouts",                 "icon": "medal",          "tier": "gold",   "category": "Workouts"},
     {"id": "w_200",        "name": "Iron Habit",          "desc": "Complete 200 workouts",                 "icon": "award",          "tier": "gold",   "category": "Workouts"},
     {"id": "w_500",        "name": "Five Hundred",        "desc": "Complete 500 workouts",                 "icon": "gem",            "tier": "gold",   "category": "Workouts"},
-    {"id": "template",     "name": "Planner",             "desc": "Save a workout template",               "icon": "layout-template","tier": "bronze", "category": "Workouts"},
+    {"id": "template",     "name": "Planner",             "desc": "Save a routine",                        "icon": "layout-template","tier": "bronze", "category": "Workouts"},
     {"id": "long_session", "name": "Marathon Session",    "desc": "Complete a 2-hour workout",             "icon": "clock",          "tier": "silver", "category": "Workouts"},
     # Streaks
     {"id": "streak_3",     "name": "Three in a Row",      "desc": "3-day training streak",                 "icon": "zap",            "tier": "bronze", "category": "Streaks"},
@@ -180,9 +180,10 @@ async def _compute_earned(conn: aiosqlite.Connection, uid: int) -> dict[str, str
     if max_ex >= 5: earned["variety_5"] = now
     if max_ex >= 7: earned["variety_7"] = now
 
-    # Templates
+    # A saved routine (workout_templates: what templates were before 2026-12-31)
     async with conn.execute(
-        "SELECT COUNT(*) AS n FROM workout_templates WHERE user_id=?", (uid,)
+        "SELECT (SELECT COUNT(*) FROM routines WHERE user_id=:u)"
+        "     + (SELECT COUNT(*) FROM workout_templates WHERE user_id=:u) AS n", {"u": uid}
     ) as c:
         if (await c.fetchone())["n"] >= 1: earned["template"] = now
 

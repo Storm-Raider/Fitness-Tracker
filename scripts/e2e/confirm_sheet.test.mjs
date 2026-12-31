@@ -90,16 +90,17 @@ await page.waitForTimeout(600);
 const left = await page.evaluate(() => document.querySelectorAll('.cur-row').length);
 check('Confirm deletes the set', left === 1, `${left} left`);
 
-// ── hx-confirm (HTMX) path: deleting a workout template ──────────────────
-const tpl = await api('POST', '/templates', { name: 'A11y Template', workout_id: w.id });
-await page.goto(BASE + '/templates', { waitUntil: 'networkidle' });
-const before = await page.locator('text=A11y Template').count();
-await page.locator('[hx-confirm]').first().click();
+// ── hx-confirm (HTMX) path: deleting a body metrics entry ────────────────
+await api('POST', '/metrics', { weight_kg: 81.5 });
+await page.goto(BASE + '/metrics', { waitUntil: 'networkidle' });
+const entries = page.locator('[id^="metric-"]:has([hx-confirm]):visible');
+const before = await entries.count();
+await entries.first().locator('[hx-confirm]').click();
 await page.waitForSelector('#confirm-sheet');
 await page.click('.confirm-sheet-confirm');
 await page.waitForTimeout(800);
-const gone = await page.locator('text=A11y Template').count();
-check('hx-confirm deletes through the sheet', before >= 1 && gone === 0, `${before} → ${gone}`);
+const gone = await entries.count();
+check('hx-confirm deletes through the sheet', before === 1 && gone === 0, `${before} → ${gone}`);
 
 // ── On top of a sheet.js sheet (the coach chat's "Forget this note?") ─────
 await page.goto(BASE + '/plan', { waitUntil: 'networkidle' });

@@ -117,30 +117,11 @@ async def test_settings_overlong_current_password_is_rejected_not_500(client):
     assert "incorrect" in resp.text.lower()
 
 
-# ── ?tpl= and ?routine= are scoped to the current user ───────────────────────
+# ── ?routine= is scoped to the current user ───────────────────────────────
 
 async def _exercise(db, name):
     async with db.execute("INSERT INTO exercises(name) VALUES (?)", (name,)) as cur:
         return cur.lastrowid
-
-
-@pytest.mark.asyncio
-async def test_workout_page_ignores_another_users_template(client, db, user_b):
-    ex = await _exercise(db, "Secret Template Lift")
-    async with db.execute(
-        "INSERT INTO workout_templates(user_id, name) VALUES (2, 'B private')"
-    ) as cur:
-        tpl = cur.lastrowid
-    await db.execute(
-        "INSERT INTO workout_template_exercises(template_id, exercise_id, order_idx) VALUES (?,?,0)",
-        (tpl, ex),
-    )
-    await db.commit()
-
-    wid = (await client.post("/workouts", json={})).json()["id"]
-    resp = await client.get(f"/workouts/{wid}?tpl={tpl}", headers={"Accept": "text/html"})
-    assert resp.status_code == 200
-    assert "Secret Template Lift" not in resp.text
 
 
 @pytest.mark.asyncio

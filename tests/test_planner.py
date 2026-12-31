@@ -108,7 +108,7 @@ async def test_workout_preloads_exercises_from_routine(client, db):
 
     resp = await client.get(f"/workouts/{wid}?routine={rid}", headers={"Accept": "text/html"})
     assert resp.status_code == 200
-    # The exercise name should appear in the template_exercises chips area
+    # The exercise name should appear in the planned_exercises chips area
     async with db.execute("SELECT name FROM exercises WHERE id=?", (ex_id,)) as cur:
         ex_name = (await cur.fetchone())["name"]
     assert ex_name in resp.text
@@ -118,7 +118,7 @@ async def test_workout_preloads_exercises_from_routine(client, db):
 async def test_template_chip_onclick_survives_apostrophe_in_name(client, db):
     """Regression test: a routine/template exercise whose name has an apostrophe
     still reaches the session page intact. The logger gets the plan as JSON
-    (`template_exercises | tojson` inside a <script>), which renders the chips
+    (`planned_exercises | tojson` inside a <script>), which renders the chips
     in JS; Jinja's htmlsafe JSON escapes the quote to \\u0027, so the literal
     can't end early and the name round-trips exactly.
     """

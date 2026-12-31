@@ -66,6 +66,7 @@ All notable changes to Zenkai are documented here.
 - **The Analytics page and the coach agree on which lifts are stalled.** The query was copied into both and had drifted: the coach left out bodyweight exercises (their weight is your bodyweight, so a flat "1RM" means nothing) and Analytics listed them. Both now call one `stalled_lifts()` in `app/utils/pr_utils.py`.
 
 ### Removed
+- **Templates are now routines.** They did the same job, so there is one list. Saved templates are copied into your routines on the first start, and a finished session has "Save as routine". `/templates` opens Routines. The old template tables are kept, unused. A superset pair remembered for a template has to be paired once more.
 - Home worked out 18 values it no longer shows (streak, heatmaps, weekly charts, records and more) on every visit. They are gone, also from Home's JSON answer, with the chart and streak code only they used.
 - The old phone menu (always hidden), two page fragments nothing asked for, unused style variables, and two helpers only tests used.
 - Four templates nothing rendered any more (`prs.html`, `stats.html`, `planner.html`, `coach.html`; 1,662 lines). Their URLs still redirect to `/analytics` and `/plan`.

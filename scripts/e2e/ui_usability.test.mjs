@@ -457,7 +457,7 @@ await seedCtx.close();
     const live = await api(page, 'POST', '/workouts', {});
     await api(page, 'POST', `/workouts/${live.id}/sets`, { exercise_id: bench.id, reps: 5, weight_kg: 60 });
     for (const p of ['/', `/workouts/${live.id}`, ...PAGES.slice(1), '/achievements', '/challenges', '/routines/manage',
-                     '/templates', '/cardio', '/export', '/feedback', `/exercises/${bench.id}`]) {
+                     '/cardio', '/export', '/feedback', `/exercises/${bench.id}`]) {
       await page.goto(BASE + p, { waitUntil: 'networkidle' });
       const bad = await page.evaluate(([ok]) => {
         const out = new Set();
