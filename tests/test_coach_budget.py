@@ -61,10 +61,10 @@ def test_reserve_counts_up_to_the_cap_then_refuses(monkeypatch):
     monkeypatch.setenv("COACH_AI_MAX_PER_DAY", "3")
     for _ in range(3):
         cb.reserve()
-    assert cb.count_today() == 3 and cb.at_cap()
+    assert cb.report()["count"] == 3 and cb.at_cap()
     with pytest.raises(cb.DailyCapReached):
         cb.reserve()
-    assert cb.count_today() == 3        # a refused request is not counted
+    assert cb.report()["count"] == 3        # a refused request is not counted
 
 
 @pytest.mark.asyncio
@@ -96,7 +96,7 @@ def test_a_new_pacific_day_resets_the_count(monkeypatch):
         cb.reserve()
     today["day"] = "2026-10-05"
     cb.reserve()                          # next day: fresh allowance
-    assert cb.count_today() == 1
+    assert cb.report()["count"] == 1
 
 
 # ── persistence ──────────────────────────────────────────────────────
@@ -155,7 +155,7 @@ async def test_ensure_loaded_seeds_from_the_table_after_a_restart(db):
     await db.execute("INSERT INTO coach_usage(day, count) VALUES (?, 7)", (cb.la_day(),))
     cb.reset()                            # a restart
     await cb.ensure_loaded(db)
-    assert cb.count_today() == 7
+    assert cb.report()["count"] == 7
     cb.reserve()
     await cb.flush(db)
     assert await _stored(db) == 8         # only the one new request was added

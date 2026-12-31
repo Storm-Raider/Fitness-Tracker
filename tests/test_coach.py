@@ -5,6 +5,7 @@ import pytest
 
 from app.routes import coach
 from app.utils import coach_budget, coach_plan
+from tests.test_coach_chat_routes import catalog_names
 
 
 async def _generate(client, goal, days, **extra):
@@ -322,7 +323,7 @@ async def test_catalog_prioritises_conventional_compounds(db):
     """The exercise catalog must surface staple compounds (Back Squat, Bench
     Press, Deadlift) even for a user with no logged history."""
     catalog = await coach_plan.exercise_catalog(db, uid=1)
-    flat = coach_plan.catalog_names(catalog)
+    flat = catalog_names(catalog)
     for staple in ("Back Squat", "Bench Press", "Deadlift", "Barbell Row", "Overhead Press"):
         assert staple in flat, f"{staple} missing from coach catalog"
 
@@ -770,7 +771,7 @@ async def test_generation_counts_every_request_and_persists_the_total(client, db
     monkeypatch.setattr(coach.gemini, "chat_json", _fake_chat_calling_on_request(plan, calls))
     data = await _generate(client, "general", 1)
     assert data["status"] == "done"
-    assert coach_budget.count_today() == len(calls) >= 1
+    assert coach_budget.report()["count"] == len(calls) >= 1
     async with db.execute("SELECT count FROM coach_usage WHERE day = ?", (coach_budget.la_day(),)) as c:
         assert (await c.fetchone())["count"] == len(calls)       # flushed in the job's finally
 

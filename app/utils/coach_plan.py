@@ -139,19 +139,6 @@ async def exercise_catalog(
     return catalog
 
 
-def catalog_names(catalog: dict[str, dict[str, list[str]]]) -> list[str]:
-    """Extract unique plain exercise names from catalog (strips [Equipment] suffix)."""
-    names, seen = [], set()
-    for muscle_map in catalog.values():
-        for labels in muscle_map.values():
-            for label in labels:
-                name = label.split(" [")[0] if " [" in label else label
-                if name not in seen:
-                    seen.add(name)
-                    names.append(name)
-    return names
-
-
 async def warm_caches(conn: aiosqlite.Connection) -> None:
     """Pre-populate exercise caches during lifespan startup (runs before first request)."""
     await exercise_catalog(conn, 0)

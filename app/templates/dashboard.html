@@ -37,7 +37,8 @@
   .day.done i { background: var(--text); }
   .day:not(.done):not(.today) i { border-color: transparent; }
   .day.today { background: var(--hi); border-color: var(--text); color: var(--text); font-weight: 600; }
-  .goal-form { display: none; gap: 8px; align-items: center; margin-top: 16px; }
+  .goal-form { display: none; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; }
+  .goal-form label { flex-basis: 100%; }
   .goal-form input { width: 72px; min-height: 44px; text-align: center; }
   .linkish { background: none; border: none; color: var(--text); font: 500 var(--t-label) var(--f-ui);
              text-decoration: underline; text-underline-offset: 3px; min-height: 44px; cursor: pointer; padding: 0; }
@@ -130,14 +131,13 @@
       </li>
       {% endfor %}
     </ol>
-    {% if not weekly_goal %}
-    <button class="linkish" type="button" onclick="toggleGoal()">Set a weekly goal</button>
+    <button class="linkish" type="button" onclick="toggleGoal()">{{ 'Change weekly goal' if weekly_goal else 'Set a weekly goal' }}</button>
     <div class="goal-form" id="goal-form">
       <label for="goal-input" class="lbl">Sessions a week</label>
-      <input id="goal-input" class="num" type="number" min="1" max="14" value="4">
+      <input id="goal-input" class="num" type="number" min="1" max="14" value="{{ weekly_goal or 4 }}">
       <button class="btn btn-primary" type="button" onclick="saveGoal()">Save</button>
+      {% if weekly_goal %}<button class="btn btn-ghost" type="button" onclick="removeGoal()">Remove</button>{% endif %}
     </div>
-    {% endif %}
 
     {% if recap %}
     <p class="recap">Last week ({{ recap.label }}):
@@ -162,6 +162,10 @@ async function saveGoal() {
   const val = parseInt(document.getElementById('goal-input').value);
   if (!val || val < 1 || val > 14) return;
   await fetch('/settings/goal', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sessions: val})});
+  location.reload();
+}
+async function removeGoal() {
+  await fetch('/settings/goal', {method: 'DELETE'});
   location.reload();
 }
 // One tap from Home into a live session (with the plan day's routine, if any).

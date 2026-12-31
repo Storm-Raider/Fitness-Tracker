@@ -3,19 +3,21 @@ import re
 import pytest
 
 
-# Regression: ISSUE-002 — duplicate nav items on desktop (CSS specificity)
-# Found by /qa on 2026-05-30
-# Report: .gstack/qa-reports/qa-report-localhost-2026-05-30.md
-#
-# nav .nav-links a { display: inline-flex } (specificity 0,1,2) was beating
-# .nav-more-mobile-link { display: none } (specificity 0,1,0), showing all
-# "More" dropdown items twice in the desktop nav.
+def _links(html: str, start: str) -> list[str]:
+    """The hrefs between `start` and the end of the element's block of links."""
+    return re.findall(r'<a href="([^"]+)"', html.split(start, 1)[1].split("</form>", 1)[0].split("<script", 1)[0])
+
+
+# Regression: ISSUE-002 (2026-05-30): "More" items showed twice in the desktop menu.
 @pytest.mark.asyncio
-async def test_nav_mobile_links_hidden_css_rule(client):
-    resp = await client.get("/", headers={"Accept": "text/html"})
-    assert resp.status_code == 200
-    # The high-specificity rule must exist so it beats nav .nav-links a { display: inline-flex }
-    assert "nav .nav-links a.nav-more-mobile-link" in resp.text
-    # The old standalone (low-specificity) form must not appear without the nav prefix
-    # i.e. no rule that starts with just ".nav-more-mobile-link" directly
-    assert not re.search(r"(?<!\w)\.nav-more-mobile-link\s*\{", resp.text)
+async def test_desktop_menu_lists_each_page_once(client):
+    html = (await client.get("/", headers={"Accept": "text/html"})).text
+    links = _links(html, 'id="nav-links"')
+    links = links[:links.index("/settings") + 1]
+    assert "/routines/manage" in links and len(links) == len(set(links))
+
+
+@pytest.mark.asyncio
+async def test_phone_more_sheet_has_routines(client):
+    html = (await client.get("/", headers={"Accept": "text/html"})).text
+    assert "/routines/manage" in _links(html, 'id="mob-more-sheet"')

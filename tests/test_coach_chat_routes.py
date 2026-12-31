@@ -94,6 +94,11 @@ async def say(client, plan_id, text="swap squats for leg press", rev=0):
     return await client.post(f"/coach/plans/{plan_id}/chat", json={"message": text, "base_rev": rev})
 
 
+def catalog_names(catalog: dict) -> set[str]:
+    """The plain exercise names in a coach catalog, without their [Equipment] suffix."""
+    return {label.split(" [")[0] for muscles in catalog.values() for labels in muscles.values() for label in labels}
+
+
 async def scalar(db, sql, *args):
     async with db.execute(sql, args) as c:
         row = await c.fetchone()
@@ -172,7 +177,7 @@ async def test_an_edit_applies_commits_once_and_is_undoable(client, db, monkeypa
     assert [x["role"] for x in rows] == ["user", "model"] and rows[0]["content"] == "swap squats for leg press"
     assert json.loads(rows[1]["changed_days"]) == [2] and json.loads(rows[1]["changes"]) == d["changes"]
     assert f.write_lock_held == [False]                       # no lock is held across the model call
-    assert cb.count_today() == 1
+    assert cb.report()["count"] == 1
     assert await scalar(db, "SELECT count FROM coach_usage WHERE day = ?", cb.la_day()) == 1
 
     h = (await client.get(f"/coach/plans/{pid}/chat")).json()

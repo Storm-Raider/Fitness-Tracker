@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v0.8.0';   // 2026-12-26: rest alerts (push)
+const CACHE_VERSION = 'v0.8.1';   // 2026-12-31: icons.js rebuilt
 const CACHE_NAME = `fittrack-${CACHE_VERSION}`;
 // Copies of pages you have opened, so they still open with no signal. Kept
 // across worker versions; cleared whenever the login page is shown, so the

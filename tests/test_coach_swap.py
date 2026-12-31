@@ -220,7 +220,7 @@ async def test_a_swap_replaces_the_exercise_keeps_sets_and_reps_and_is_undoable(
     entry = json.loads(undo_json)[0]
     assert entry["message_id"] is None and entry["plan_json"]["days"] == plan["days"]
     assert await scalar(db, "SELECT COUNT(*) FROM coach_messages") == 0          # a swap writes no chat message
-    assert cb.count_today() == 0                                                   # and spends no model request
+    assert cb.report()["count"] == 0                                                   # and spends no model request
 
     u = await client.post(f"/coach/plans/{pid}/undo", json={"base_rev": 1})
     assert u.status_code == 200 and u.json()["plan"]["days"] == plan["days"] and u.json()["rev"] == 2
