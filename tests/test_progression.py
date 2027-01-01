@@ -235,5 +235,5 @@ async def test_the_session_routine_carries_the_suggestion(client, db):
     mine = next(r for r in routines if r["id"] == plan["routine_ids"][0])
     target = mine["exercises"][0]["target"]
     assert target["ready"]["to_kg"] == 62.5
-    # Library routines (no targets) are untouched.
-    assert all(e.get("target") is None for r in routines if r["id"] != mine["id"] for e in r["exercises"])
+    # Nothing is suggested for exercises without the sessions to show for it.
+    assert all("ready" not in e["target"] for r in routines for e in r["exercises"] if e["id"] != bench["id"])

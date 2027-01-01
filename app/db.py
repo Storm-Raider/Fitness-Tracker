@@ -521,15 +521,6 @@ async def init_db(conn: aiosqlite.Connection) -> None:
                 (idx, str(exc)),
             )
 
-    # OV3: validate all routine exercise names exist before any DB writes
-    exercise_names = {ex["name"] for ex in EXERCISES}
-    for routine in ROUTINES:
-        for ex_name in routine["exercises"]:
-            if ex_name not in exercise_names:
-                raise ValueError(
-                    f"Routine '{routine['name']}' references unknown exercise '{ex_name}'"
-                )
-
     await conn.execute("BEGIN IMMEDIATE")
     await _copy_templates_to_routines(conn)
     for ex in EXERCISES:
@@ -575,6 +566,9 @@ async def init_db(conn: aiosqlite.Connection) -> None:
                     (ex_id, muscle, is_p),
                 )
 
+    await _seed_exercise_db(conn)
+
+    # After the exercise database, which some of their exercises come from.
     # Built-in routines keep their id across starts: open sessions and the phone's
     # remembered supersets point at it. One that is no longer shipped is removed.
     async with conn.execute("SELECT id, name FROM routines WHERE user_id IS NULL ORDER BY id DESC") as cur:
@@ -591,14 +585,12 @@ async def init_db(conn: aiosqlite.Connection) -> None:
             )
             routine_id = cur.lastrowid
         await conn.execute("DELETE FROM routine_exercises WHERE routine_id = ?", (routine_id,))
-        for idx, ex_name in enumerate(routine["exercises"]):
+        for idx, (ex_name, sets, reps, rest_sec) in enumerate(routine["exercises"]):
             await conn.execute(
-                """INSERT OR IGNORE INTO routine_exercises(routine_id, exercise_id, order_idx)
-                   SELECT ?, id, ? FROM exercises WHERE name=?""",
-                (routine_id, idx, ex_name),
+                """INSERT OR IGNORE INTO routine_exercises(routine_id, exercise_id, order_idx, target_json)
+                   SELECT ?, id, ?, json_object('sets', ?, 'reps', ?, 'rest_sec', ?) FROM exercises WHERE name=?""",
+                (routine_id, idx, sets, reps, rest_sec, ex_name),
             )
-
-    await _seed_exercise_db(conn)
 
     # Retire deprecated junk exercises — but ONLY when nothing references them.
     # Runs after the global routines are re-seeded above (so their stale rows are

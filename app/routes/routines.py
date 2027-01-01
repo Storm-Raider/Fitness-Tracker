@@ -4,11 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from app.data.routines import GROUPS
 from app.db import get_db, write_tx
 from app.routes.auth import get_current_user
 from app.utils import progression
 from app.utils.db_utils import require_owns
 from app.utils.plan_routines import plan_using
+from app.utils.plan_setup import day_minutes
 from app.utils.render import templates
 
 router = APIRouter()
@@ -24,6 +26,14 @@ class RoutinePatch(BaseModel):
     name: str = Field(min_length=1, max_length=100)
 
 
+def _target(raw: str | None) -> dict | None:
+    try:
+        target = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    return target if isinstance(target, dict) and target.get("sets") else None
+
+
 @router.get("/routines/manage", response_class=HTMLResponse)
 async def routines_page(
     request: Request,
@@ -35,7 +45,8 @@ async def routines_page(
         """
         SELECT r.id, r.name, r.user_id,
                e.id AS ex_id, e.name AS ex_name,
-               MIN(re.order_idx) AS ord
+               MIN(re.order_idx) AS ord,
+               MAX(re.target_json) AS target_json
         FROM routines r
         LEFT JOIN routine_exercises re ON re.routine_id = r.id
         LEFT JOIN exercises e ON e.id = re.exercise_id
@@ -63,10 +74,18 @@ async def routines_page(
             routines_map[r_id]["exercises"].append({
                 "id": row["ex_id"],
                 "name": row["ex_name"],
+                "target": _target(row["target_json"]),
             })
 
+    own = [r for r in routines_map.values() if r["is_own"]]
+    built_in = {r["name"]: r for r in routines_map.values() if not r["is_own"]}
+    for r in built_in.values():
+        r["minutes"] = day_minutes([e["target"] or {} for e in r["exercises"]])
     return templates.TemplateResponse(request, "routines.html", {
-        "routines": list(routines_map.values()),
+        "own_routines": own,
+        "groups": [{"name": g["name"], "about": g["about"],
+                    "routines": [built_in[r["name"]] for r in g["routines"] if r["name"] in built_in]} for g in GROUPS],
+        "library_count": len(built_in),
         "user": dict(current_user),
     })
 
@@ -123,7 +142,7 @@ async def list_routines(
         rows = await cur.fetchall()
 
     routines_map: dict = {}
-    targeted: list[dict] = []          # this user's plan exercises, for the weight suggestions
+    targeted: list[dict] = []          # exercises with sets and reps, for the weight suggestions
     for row in rows:
         r_id = row["id"]
         if r_id not in routines_map:
@@ -136,11 +155,11 @@ async def list_routines(
                 "target": json.loads(row["target_json"]) if row["target_json"] else None,
             }
             routines_map[r_id]["exercises"].append(item)
-            if isinstance(item["target"], dict) and row["user_id"] == current_user["id"]:
+            if isinstance(item["target"], dict):
                 targeted.append({"exercise_id": row["ex_id"], "name": row["ex_name"],
                                  "equipment": row["equipment"], "target": item["target"], "_item": item})
 
-    # The session shows "Ready for 62.5 kg" when the plan's own rule is met.
+    # The session shows "Ready for 62.5 kg" when the routine's own rule is met.
     if targeted:
         for t, r in zip(targeted, await progression.check_items(conn, current_user["id"], targeted)):
             if r:

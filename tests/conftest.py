@@ -1,3 +1,4 @@
+import asyncio
 import os
 
 # Set auth env vars before importing app modules that read them at import time.
@@ -14,6 +15,7 @@ from itsdangerous import URLSafeTimedSerializer
 
 from app.main import app
 from app.db import open_db, set_db, clear_db
+from app.routes import coach
 from app.utils import coach_budget
 from app.routes.auth import COOKIE_NAME, _SALT
 from app.routes.workouts import set_http_client
@@ -85,6 +87,9 @@ async def db_conn():
     await conn.close()
     clear_db()
     coach_budget.reset()
+    # A job the test left waiting keeps the lock on this test's event loop, and every
+    # later plan test then fails (seen on a busy machine).
+    coach._GEN_LOCK = asyncio.Lock()
 
 
 @pytest_asyncio.fixture

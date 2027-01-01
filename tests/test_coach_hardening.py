@@ -308,5 +308,7 @@ async def test_confirm_stores_each_exercises_target_for_the_logger(client, db):
 
 @pytest.mark.asyncio
 async def test_routines_without_targets_report_null(client):
-    listing = (await client.get("/routines")).json()          # the seeded global routines
-    assert listing and all(ex["target"] is None for rt in listing for ex in rt["exercises"])
+    ex = (await client.post("/exercises", json={"name": "Plain Lift"})).json()["id"]
+    rid = (await client.post("/routines", json={"name": "Mine", "exercise_ids": [ex]})).json()["id"]
+    mine = next(r for r in (await client.get("/routines")).json() if r["id"] == rid)
+    assert [e["target"] for e in mine["exercises"]] == [None]
