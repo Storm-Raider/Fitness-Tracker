@@ -264,20 +264,9 @@ async def get_workout(
         ended = datetime.fromisoformat(row["ended_at"])
         duration_min = round((ended - started).total_seconds() / 60)
 
-    template_exercises = []
-    tpl_id = request.query_params.get("tpl")
-    if tpl_id and not is_finished:
-        async with conn.execute(
-            """SELECT e.id, e.name FROM workout_template_exercises wte
-               JOIN workout_templates wt ON wt.id = wte.template_id
-               JOIN exercises e ON e.id = wte.exercise_id
-               WHERE wte.template_id = ? AND wt.user_id = ? ORDER BY wte.order_idx""",
-            (tpl_id, current_user["id"]),
-        ) as cur:
-            template_exercises = [dict(r) for r in await cur.fetchall()]
-
+    planned_exercises = []
     routine_id = request.query_params.get("routine")
-    if routine_id and not is_finished and not template_exercises:
+    if routine_id and not is_finished:
         async with conn.execute(
             """
             SELECT e.id, e.name
@@ -289,7 +278,7 @@ async def get_workout(
             """,
             (routine_id, current_user["id"]),
         ) as cur:
-            template_exercises = [dict(r) for r in await cur.fetchall()]
+            planned_exercises = [dict(r) for r in await cur.fetchall()]
 
     # Form info enrichment (generated nightly by scripts/enrich_workouts.py)
     enrichment = None
@@ -337,7 +326,7 @@ async def get_workout(
         "user": dict(current_user),
         "is_finished": is_finished,
         "duration_min": duration_min,
-        "template_exercises": template_exercises,
+        "planned_exercises": planned_exercises,
         "enrichment": enrichment,
         "latest_bodyweight": latest_bodyweight,
         "started_at_ms": started_at_ms,

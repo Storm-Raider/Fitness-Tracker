@@ -149,7 +149,7 @@ async def test_export_says_which_sets_were_warmups(client):
 def test_only_known_code_reads_the_raw_sets_table():
     """New statistics must read work_sets. If your query is about the session
     itself (every set in it, warm-ups too), raise the count for its file."""
-    allowed = {"db.py": 2, "routes/export.py": 1, "routes/import_.py": 1, "routes/templates.py": 1,
+    allowed = {"db.py": 2, "routes/export.py": 1, "routes/import_.py": 1,
                "routes/workouts.py": 9, "utils/goals.py": 1, "utils/progression.py": 1, "utils/training_profile.py": 1,
                "utils/trash.py": 4}
     found = {}

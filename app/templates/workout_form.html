@@ -1145,63 +1145,66 @@ async function repeatSession(btn) {
   {% endif %}
 }
 </script>
-<div style="margin-top:0.6rem;" id="save-tpl-wrap">
-  <button onclick="showSaveTpl()" id="save-tpl-btn" class="btn btn-ghost" style="width:100%;min-height:48px;">
-    <i data-lucide="layout-template" style="width:16px;height:16px;flex-shrink:0;pointer-events:none;"></i>
-    Save as template
+{% if sets %}
+<div style="margin-top:0.6rem;" id="save-routine-wrap">
+  <button onclick="showSaveAsRoutine()" id="save-routine-btn" class="btn btn-ghost" style="width:100%;min-height:48px;">
+    <i data-lucide="bookmark" style="width:16px;height:16px;flex-shrink:0;pointer-events:none;"></i>
+    Save as routine
   </button>
-  <div id="save-tpl-form" style="display:none;margin-top:0.5rem;" class="card">
-    <label for="tpl-name-input">Template name</label>
+  <div id="save-routine-form" style="display:none;margin-top:0.5rem;" class="card">
+    <label for="save-routine-name">Routine name</label>
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-      <input type="text" id="tpl-name-input" placeholder="e.g. Push Day" maxlength="80" autocomplete="off" style="flex:1;min-width:140px;">
-      <button onclick="doSaveTpl()" class="btn btn-primary">Save</button>
-      <button onclick="hideSaveTpl()" class="btn btn-ghost">Cancel</button>
+      <input type="text" id="save-routine-name" placeholder="e.g. Push Day" maxlength="80" autocomplete="off" style="flex:1;min-width:140px;">
+      <button onclick="doSaveAsRoutine()" class="btn btn-primary">Save</button>
+      <button onclick="hideSaveAsRoutine()" class="btn btn-ghost">Cancel</button>
     </div>
-    <div id="tpl-save-ok" style="display:none;margin-top:0.5rem;font-size: var(--t-body);color:var(--success);">Saved. <a href="/templates" style="text-decoration:underline;">View templates</a></div>
-    <div id="tpl-save-err" role="alert" style="display:none;margin-top:0.5rem;font-size: var(--t-body);color:var(--danger);"></div>
+    <div id="save-routine-ok" style="display:none;margin-top:0.5rem;font-size: var(--t-body);color:var(--success);">Saved. <a href="/routines/manage" style="text-decoration:underline;">View routines</a></div>
+    <div id="save-routine-err" role="alert" style="display:none;margin-top:0.5rem;font-size: var(--t-body);color:var(--danger);"></div>
   </div>
 </div>
 <script>
-function showSaveTpl() {
-  document.getElementById('save-tpl-btn').style.display='none';
-  document.getElementById('save-tpl-form').style.display='block';
-  document.getElementById('tpl-name-input').focus();
+function showSaveAsRoutine() {
+  document.getElementById('save-routine-btn').style.display='none';
+  document.getElementById('save-routine-form').style.display='block';
+  document.getElementById('save-routine-name').focus();
 }
-function hideSaveTpl() {
-  document.getElementById('save-tpl-btn').style.display='flex';
-  document.getElementById('save-tpl-form').style.display='none';
+function hideSaveAsRoutine() {
+  document.getElementById('save-routine-btn').style.display='flex';
+  document.getElementById('save-routine-form').style.display='none';
 }
-let _tplSaving = false;   // a double tap saved two templates
-async function doSaveTpl() {
-  if (_tplSaving) return;
-  const name = document.getElementById('tpl-name-input').value.trim();
-  const errEl = document.getElementById('tpl-save-err');
+let _routineSaving = false;   // a double tap saved two
+async function doSaveAsRoutine() {
+  if (_routineSaving) return;
+  const name = document.getElementById('save-routine-name').value.trim();
+  const errEl = document.getElementById('save-routine-err');
   errEl.style.display='none';
   if (!name) { errEl.textContent='Enter a name.'; errEl.style.display='block'; return; }
-  _tplSaving = true;
+  _routineSaving = true;
   let resp;
   try {
-    resp = await fetch('/templates', {
+    resp = await fetch('/routines', {
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({name, workout_id: {{ workout.id }} })
+      body: JSON.stringify({name, exercise_ids: [...new Set(SESSION_SETS.map(s => s.exercise_id))]})
     });
   } catch (e) {
-    errEl.textContent = "No connection: the template wasn't saved. Try again when you're back online.";
+    errEl.textContent = "No connection: the routine wasn't saved. Try again when you're back online.";
     errEl.style.display = 'block';
     return;
   } finally {
-    _tplSaving = false;
+    _routineSaving = false;
   }
   if (resp.ok) {
-    document.getElementById('tpl-save-ok').style.display='block';
-    document.getElementById('tpl-name-input').disabled=true;
+    _routineSaving = true;   // saved: another tap must not save a second one
+    document.getElementById('save-routine-ok').style.display='block';
+    document.getElementById('save-routine-name').disabled=true;
   } else {
     errEl.textContent='Failed to save.'; errEl.style.display='block';
   }
 }
-document.getElementById('tpl-name-input')?.addEventListener('keydown', e => { if(e.key==='Enter') doSaveTpl(); });
+document.getElementById('save-routine-name')?.addEventListener('keydown', e => { if(e.key==='Enter') doSaveAsRoutine(); });
 </script>
+{% endif %}
 {% endif %}
 
 {% if enrichment %}
@@ -1251,7 +1254,7 @@ document.getElementById('tpl-name-input')?.addEventListener('keydown', e => { if
 {# ══ ACTIVE WORKOUT VIEW ══ #}
 
 {# This session's exercises: done ones with their set count, planned ones
-   (routine, template, repeat) still to do, the current one filled in ink. #}
+   (routine or repeat) still to do, the current one filled in ink. #}
 {# A div, not a <nav>: base.html hides every <nav> but the tab bar on phones. #}
 <div class="ex-strip" id="ex-strip" role="group" aria-label="Exercises in this session"></div>
 
@@ -1597,9 +1600,9 @@ SESSION_SETS.forEach(s => {
 });
 const _prSetIds = new Set();
 
-// Exercises the session is meant to cover (routine / template / repeat), in order.
+// Exercises the session is meant to cover (routine / repeat), in order.
 // What was planned; _plan() is that list with today's swaps in it.
-let _planned = {{ template_exercises | tojson }};
+let _planned = {{ planned_exercises | tojson }};
 
 // ── Bodyweight exercises ───────────────────────────────────────
 // For bodyweight moves the "Weight" field becomes "Added" (default 0); the load
@@ -1894,14 +1897,14 @@ function _swappedFrom(exId) {
 // Two exercises done back to back: logging a set of one brings up the other, and
 // the rest starts once both have had their set. Warm-ups don't take part.
 // The pairs live on this phone, so they work without signal. They are also
-// remembered for the routine or template, and carry over when a session is
+// remembered for the routine, and carry over when a session is
 // repeated: pair once, not every week.
 // A pair: {ids: [a, b], names: [a, b], base: [sets each had when paired]}.
 const _PAIRS_KEY = 'zenkai_supersets_{{ user.id }}';
 const _pairKey = 'w' + WORKOUT_ID;
 const _pairPlanKey = (() => {
   const q = new URLSearchParams(location.search);
-  return q.get('tpl') ? 't' + q.get('tpl') : q.get('routine') ? 'r' + q.get('routine') : null;
+  return q.get('routine') ? 'r' + q.get('routine') : null;
 })();
 let _pairs = [];
 function _storedPairs() {
@@ -2850,7 +2853,7 @@ function _updateCardioMeta() {
 }
 
 // One save at a time per action: a double tap on a slow connection created
-// duplicate cardio entries, routines and templates.
+// duplicate cardio entries and routines.
 const _busy = {};
 async function _once(key, fn) {
   if (_busy[key]) return;
@@ -3750,7 +3753,7 @@ async function deleteSet(id) {
 }
 
 // Finished view: the summary at the top follows edits and deletes (it kept the
-// old set count and volume until a reload), and Repeat / Save as template go
+// old set count and volume until a reload), and Repeat / Save as routine go
 // once no sets are left.
 function _refreshFinishStats() {
   const n = document.getElementById('finish-sets');
@@ -3759,7 +3762,7 @@ function _refreshFinishStats() {
   if (v) { v.dataset.kg = sessionVolume; v.textContent = fmtWeight(sessionVolume, getAppUnit()); }
   if (!SESSION_SETS.length) {
     document.getElementById('repeat-btn')?.remove();
-    document.getElementById('save-tpl-wrap')?.remove();
+    document.getElementById('save-routine-wrap')?.remove();
   }
 }
 

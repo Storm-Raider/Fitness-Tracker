@@ -1,7 +1,7 @@
 import json
 import aiosqlite
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from app.db import get_db, write_tx
@@ -67,6 +67,12 @@ async def routines_page(
         "routines": list(routines_map.values()),
         "user": dict(current_user),
     })
+
+
+@router.get("/templates")
+async def templates_redirect():
+    """Templates became routines (2026-12-31); old links land here."""
+    return RedirectResponse("/routines/manage", status_code=301)
 
 
 @router.patch("/routines/{routine_id}")

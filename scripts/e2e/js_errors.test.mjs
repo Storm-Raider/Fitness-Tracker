@@ -46,7 +46,7 @@ const api = (method, path, body) => PHONE.page.evaluate(async ([m, p, b]) => {
 }, [method, path, body]);
 
 const PAGES = ['/', '/workouts', '/exercises', '/analytics', '/metrics', '/plan', '/routines/manage',
-  '/cardio', '/journal', '/settings', '/challenges', '/achievements', '/templates', '/prs', '/stats'];
+  '/cardio', '/journal', '/settings', '/challenges', '/achievements', '/prs', '/stats'];
 
 // Press each segmented toggle and tab, so their handlers run too. Navigation
 // links are left alone; only buttons inside toggle groups are pressed.

@@ -19,7 +19,7 @@ from app.routes.coach_chat import ChatError, router as coach_chat_router
 import app.db as _db
 from app.utils import backup, coach_plan, oura, oura_sync
 from app.routes import oura as oura_routes
-from app.routes import achievements, analytics, cardio, challenges, coach, dashboard, exercises, export, feedback, import_, journal, metrics, plan, planner, prs, rest_alert, routines, settings, stats, templates, trash, webhooks, workouts
+from app.routes import achievements, analytics, cardio, challenges, coach, dashboard, exercises, export, feedback, import_, journal, metrics, plan, planner, prs, rest_alert, routines, settings, stats, trash, webhooks, workouts
 from app.routes.auth import router as auth_router, COOKIE_NAME, _serializer, _hash_password, _verify_password
 from app.routes.workouts import set_http_client
 
@@ -266,7 +266,6 @@ app.include_router(settings.router)
 app.include_router(analytics.router)
 app.include_router(stats.router)
 app.include_router(prs.router)
-app.include_router(templates.router)
 app.include_router(achievements.router)
 app.include_router(plan.router)
 app.include_router(planner.router)
