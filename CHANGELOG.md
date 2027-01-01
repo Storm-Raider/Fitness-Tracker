@@ -4,6 +4,9 @@ All notable changes to Zenkai are documented here.
 
 ## [Unreleased]
 
+### Changed
+- **New built-in routines, with sets, reps and rest.** The 12 lists of names are replaced by 19 routines: Full Body, Push Pull Legs, Upper and Lower, Strength, two for dumbbells only, one for home, and single sessions. Each group says how often to do it and who it suits, and each routine about how long it takes. In a session they show the target for every exercise and start the right rest, and they say when you're ready for more weight, like a coach plan does. Your own routines and past sessions are unchanged.
+
 ### Added
 - **Delete your account.** Settings has a new Delete account card, and `/delete-account` works without being signed in, for someone who can't open the app any more. It asks for the password, then removes the account and everything stored for it, disconnects Oura and stops a plan being written or a rest alert waiting. Exercises you added stay in the shared list; backups keep their copies until they are overwritten. The admin account can't be deleted, because it is made from `.env`.
 - **The coach asks before a plan sends your training to Google.** The chat already did; generating a plan didn't. It asks once per person, including people who already use the coach, and Settings under "Coach and Google" withdraws it for plans and the chat.
