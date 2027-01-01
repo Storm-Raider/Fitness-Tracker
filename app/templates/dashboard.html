@@ -169,19 +169,6 @@ async function removeGoal() {
   location.reload();
 }
 // One tap from Home into a live session (with the plan day's routine, if any).
-async function startHome(btn, routineId) {
-  btn.disabled = true;
-  const label = btn.innerHTML;
-  btn.textContent = 'Starting…';
-  try {
-    const r = await fetch('/workouts', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({notes: null})});
-    if (!r.ok) throw new Error(r.status);
-    const w = await r.json();
-    location.href = '/workouts/' + w.id + (routineId ? '?routine=' + routineId : '');
-  } catch (e) {
-    btn.disabled = false; btn.innerHTML = label;
-    alert('No connection: the session was not started. Try again.');
-  }
-}
+function startHome(btn, routineId) { return beginSession(btn, {routine_id: routineId}); }
 </script>
 {% endblock %}

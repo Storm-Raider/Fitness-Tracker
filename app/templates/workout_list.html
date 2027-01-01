@@ -42,12 +42,6 @@
 </div>
 
 <script>
-{% if active_workout %}
-const _activeWorkoutId = {{ active_workout.id }};
-{% else %}
-const _activeWorkoutId = null;
-{% endif %}
-
 // Scroll to week when arriving from stats chart click
 (function() {
   var from = new URLSearchParams(window.location.search).get('from');
@@ -87,39 +81,6 @@ const _activeWorkoutId = null;
   });
 })();
 
-async function startSession(btn) {
-  if (_activeWorkoutId) {
-    window.showConfirm('You have a session in progress. Start a new one anyway?\n\nYour current session will remain open until you finish it.', async function() {
-      await _doStartSession(btn);
-    }, {confirmLabel: 'Start new', primary: true});
-    return;
-  }
-  await _doStartSession(btn);
-}
-async function _doStartSession(btn) {
-  btn.disabled = true;
-  btn.textContent = 'Starting…';
-  let resp;
-  try {
-    resp = await fetch('/workouts', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({notes: null})
-    });
-  } catch (e) {
-    btn.disabled = false;
-    btn.textContent = 'Start session';
-    alert('No connection: the session was not started. Check your signal and try again.');
-    return;
-  }
-  if (resp.ok) {
-    const data = await resp.json();
-    window.location.href = '/workouts/' + data.id;
-  } else {
-    btn.disabled = false;
-    btn.textContent = 'Start session';
-    alert('Failed to start session');
-  }
-}
+function startSession(btn) { return beginSession(btn, {}); }
 </script>
 {% endblock %}

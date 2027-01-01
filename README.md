@@ -334,9 +334,9 @@ sudo ufw enable
 GET  /health                        → {"status": "ok"}
 GET  /                              → dashboard
 GET  /workouts                      → list workouts
-POST /workouts                      → create workout  → {id}
+POST /workouts                      → create workout  → {id}; optional routine_id or repeat_of
 GET  /workouts/{id}                 → workout detail + sets
-PATCH /workouts/{id}                → update notes   → 204
+PATCH /workouts/{id}                → update notes or routine_id → 204
 POST /workouts/{id}/finish          → finish workout  → {duration_minutes, set_count, volume_kg, …}
 POST /workouts/{id}/sets            → log set         → {id, is_pr, current_pr}
 DELETE /workouts/{id}/sets/{sid}    → delete set      → 204

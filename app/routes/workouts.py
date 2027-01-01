@@ -54,10 +54,14 @@ async def _fire_webhook(
 
 class WorkoutIn(BaseModel):
     notes: str | None = Field(default=None, max_length=2000)
+    routine_id: int | None = None     # the routine it follows
+    repeat_of: int | None = None      # the session it repeats
+    ask_if_open: bool = False         # answer 409 instead when another session is open
 
 
-class WorkoutPatch(BaseModel):
+class WorkoutPatch(BaseModel):        # only the fields sent are changed
     notes: str | None = Field(default=None, max_length=2000)
+    routine_id: int | None = None
 
 
 class SetIn(BaseModel):
@@ -200,15 +204,35 @@ def _group_by_week(done: list[dict]) -> list[dict]:
     return out
 
 
+async def _require_routine(conn: aiosqlite.Connection, routine_id: int, uid: int) -> None:
+    async with conn.execute(
+        "SELECT 1 FROM routines WHERE id = ? AND (user_id = ? OR user_id IS NULL)", (routine_id, uid)
+    ) as cur:
+        if not await cur.fetchone():
+            raise HTTPException(status_code=404, detail="This routine no longer exists.")
+
+
 @router.post("/workouts", status_code=201)
 async def create_workout(
     body: WorkoutIn,
     conn: aiosqlite.Connection = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
+    uid = current_user["id"]
+    if body.routine_id is not None:
+        await _require_routine(conn, body.routine_id, uid)
+    if body.repeat_of is not None:
+        await require_owns(conn, "workouts", body.repeat_of, uid)
+    if body.ask_if_open:
+        # One left empty for over an hour isn't a session in progress (see list_workouts).
+        async with write_tx(conn):
+            await trash.discard_empty_sessions(conn, uid)
+        async with conn.execute("SELECT 1 FROM workouts WHERE user_id = ? AND ended_at IS NULL", (uid,)) as cur:
+            if await cur.fetchone():
+                raise HTTPException(status_code=409, detail="You have a session in progress.")
     async with conn.execute(
-        "INSERT INTO workouts(notes, user_id) VALUES (?, ?)",
-        (body.notes, current_user["id"]),
+        "INSERT INTO workouts(notes, user_id, routine_id, repeat_of) VALUES (?, ?, ?, ?)",
+        (body.notes, uid, body.routine_id, body.repeat_of),
     ) as cur:
         workout_id = cur.lastrowid
     await conn.commit()
@@ -223,7 +247,7 @@ async def get_workout(
     current_user=Depends(get_current_user),
 ):
     async with conn.execute(
-        "SELECT id, started_at, ended_at, notes FROM workouts WHERE id = ? AND user_id = ?",
+        "SELECT id, started_at, ended_at, notes, routine_id, repeat_of FROM workouts WHERE id = ? AND user_id = ?",
         (workout_id, current_user["id"]),
     ) as cur:
         row = await cur.fetchone()
@@ -264,9 +288,15 @@ async def get_workout(
         ended = datetime.fromisoformat(row["ended_at"])
         duration_min = round((ended - started).total_seconds() / 60)
 
+    # ?routine= and ?repeat= are how sessions were opened before the session kept them.
+    def _from_url(name: str) -> int | None:
+        value = request.query_params.get(name, "")
+        return int(value) if value.isdecimal() else None
+    routine_id = row["routine_id"] or _from_url("routine")
+    repeat_id = row["repeat_of"] or _from_url("repeat")
+
     planned_exercises = []
-    routine_id = request.query_params.get("routine")
-    if routine_id and not is_finished:
+    if routine_id and not repeat_id and not is_finished:   # a repeat's plan is what was done then
         async with conn.execute(
             """
             SELECT e.id, e.name
@@ -306,17 +336,6 @@ async def get_workout(
 
     started_at_ms = int(datetime.fromisoformat(row["started_at"]).timestamp() * 1000)
 
-    # A finished session offers "Repeat"; it asks first if another is still open.
-    active_workout_id = None
-    if is_finished:
-        async with conn.execute(
-            "SELECT id FROM workouts WHERE user_id = ? AND ended_at IS NULL "
-            "ORDER BY started_at DESC LIMIT 1",
-            (current_user["id"],),
-        ) as cur:
-            _active = await cur.fetchone()
-        active_workout_id = _active["id"] if _active else None
-
     return templates.TemplateResponse(request, "workout_form.html", {
         "workout": dict(row),
         "sets": sets,
@@ -327,10 +346,11 @@ async def get_workout(
         "is_finished": is_finished,
         "duration_min": duration_min,
         "planned_exercises": planned_exercises,
+        "routine_id": routine_id,
+        "repeat_id": repeat_id,
         "enrichment": enrichment,
         "latest_bodyweight": latest_bodyweight,
         "started_at_ms": started_at_ms,
-        "active_workout_id": active_workout_id,
         # Oura readiness for the line under the header before the first set
         # (live sessions only; None when Oura is off, not connected or not synced today).
         "oura_today": await _oura_today(conn, current_user["id"]) if not is_finished else None,
@@ -345,9 +365,10 @@ async def patch_workout(
     current_user=Depends(get_current_user),
 ):
     await require_owns(conn, "workouts", workout_id, current_user["id"])
-    await conn.execute(
-        "UPDATE workouts SET notes = ? WHERE id = ?", (body.notes, workout_id)
-    )
+    if body.routine_id is not None:
+        await _require_routine(conn, body.routine_id, current_user["id"])
+    for field in body.model_fields_set:
+        await conn.execute(f"UPDATE workouts SET {field} = ? WHERE id = ?", (getattr(body, field), workout_id))
     await conn.commit()
 
 

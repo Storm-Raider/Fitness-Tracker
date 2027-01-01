@@ -217,7 +217,7 @@ await page.goto(BASE + '/workouts', { waitUntil: 'networkidle' });
 await ctx.setOffline(true);
 const startBtn = await page.evaluate(async () => {
   const b = document.createElement('button'); b.textContent = 'Start session'; document.body.appendChild(b);
-  await _doStartSession(b).catch(() => {});
+  await startSession(b).catch(() => {});
   return { disabled: b.disabled, text: b.textContent.trim() };
 });
 check('Start session offline recovers the button', !startBtn.disabled && startBtn.text === 'Start session', JSON.stringify(startBtn));

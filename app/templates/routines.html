@@ -137,39 +137,20 @@
 {% endif %}
 
 <script>
-async function startFromRoutine(routineId, btn) {
-  btn.disabled = true;
-  const orig = btn.textContent;
-  btn.textContent = '…';
-  let resp;
-  try {
-    resp = await fetch('/workouts', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({notes: null}),
-    });
-  } catch (e) {
-    btn.disabled = false;
-    btn.textContent = orig;
-    alert('No connection: the session was not started. Check your signal and try again.');
-    return;
-  }
-  if (resp.ok) {
-    const data = await resp.json();
-    window.location.href = `/workouts/${data.id}?routine=${routineId}`;
-  } else {
-    btn.disabled = false;
-    btn.textContent = orig;
-  }
-}
+function startFromRoutine(routineId, btn) { return beginSession(btn, {routine_id: routineId}); }
 
-async function deleteRoutine(id) {
-  if (!confirm('Delete this routine? This cannot be undone.')) return;
-  const resp = await fetch(`/routines/${id}`, {method: 'DELETE'});
-  if (resp.ok || resp.status === 204) {
-    document.getElementById('routine-' + id)?.remove();
-    if (!document.querySelector('#my-routines .card')) location.reload();
-  }
+function deleteRoutine(id) {
+  window.showConfirm('Delete this routine? This cannot be undone.', async () => {
+    const resp = await fetch(`/routines/${id}`, {method: 'DELETE'}).catch(() => null);
+    if (resp && resp.ok) {
+      document.getElementById('routine-' + id)?.remove();
+      if (!document.querySelector('#my-routines .card')) location.reload();
+    } else {
+      // A plan's day is refused, with the reason.
+      const why = resp && resp.status === 409 ? (await resp.json()).detail : null;
+      alert(why || "The routine wasn't deleted. Check your signal and try again.");
+    }
+  }, {confirmLabel: 'Delete'});
 }
 
 function startRename(id) {

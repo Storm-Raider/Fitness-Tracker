@@ -1472,6 +1472,35 @@
     // than on sheet.js: that one is a single, full-height sheet, and this has to
     // open on top of it (the coach chat). opts: confirmLabel, onCancel, primary
     // (an orange confirm for an action that destroys nothing).
+    // ── Starting a session ─────────────────────────────────────────────
+    // Every Start and Repeat button. what: {routine_id} or {repeat_of}; the session
+    // keeps it, so Resume still has the plan. Asks first when another one is open.
+    window.beginSession = async function(btn, what, anyway) {
+      var label = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = 'Starting…';
+      var resp = null;
+      try {
+        resp = await fetch('/workouts', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(Object.assign({ask_if_open: !anyway}, what)),
+        });
+        if (resp.ok) { location.href = '/workouts/' + (await resp.json()).id; return; }
+      } catch (e) { resp = null; }
+      btn.disabled = false;
+      btn.innerHTML = label;
+      if (resp && resp.status === 409) {
+        window.showConfirm('You have a session in progress. Start a new one anyway?\n\nYour current session will remain open until you finish it.',
+          function() { window.beginSession(btn, what, true); }, {confirmLabel: 'Start new', primary: true});
+      } else if (resp && resp.status === 404) {
+        alert((await resp.json()).detail + ' Reload the page and try again.');
+      } else {
+        alert(resp ? 'Could not start the session. Try again.'
+                   : 'No connection: the session was not started. Check your signal and try again.');
+      }
+    };
+
     window.showConfirm = function(message, onConfirm, opts) {
       opts = opts || {};
       var prev = document.getElementById('confirm-sheet');

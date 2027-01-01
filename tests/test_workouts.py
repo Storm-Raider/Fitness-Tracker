@@ -476,8 +476,4 @@ async def test_repeat_and_delete_live_on_the_session_page_not_the_list(client):
     assert f'hx-delete="/workouts/{w}"' not in page and "repeatWorkout(" not in page
     detail = (await client.get(f"/workouts/{w}", headers={"Accept": "text/html"})).text
     assert "Repeat this session" in detail and 'aria-label="Delete workout"' in detail
-    assert "showConfirm('You have a session in progress" not in detail   # nothing else open
-
-    await client.post("/workouts", json={"notes": None})                # now one is open
-    detail = (await client.get(f"/workouts/{w}", headers={"Accept": "text/html"})).text
-    assert "showConfirm('You have a session in progress" in detail
+    assert "beginSession(this, {repeat_of: WORKOUT_ID})" in detail    # asks first if one is open

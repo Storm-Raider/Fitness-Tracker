@@ -65,17 +65,19 @@ def test_progress_plot_text_is_label_sized_and_marks_today():
 async def test_next_up_picks_the_day_trained_longest_ago(db):
     ex = await _bench_sessions(db, [60, 62.5], date.today() - timedelta(days=3))
     row = await (await db.execute("SELECT id FROM exercises WHERE name='Deadlift'")).fetchone()
+    push, pull = [(await db.execute("INSERT INTO routines(name, user_id) VALUES (?, 1)", (n,))).lastrowid
+                  for n in ("Push", "Pull")]
     plan = {"days": [
         {"focus": "Push", "exercises": [{"exercise_id": ex, "name": "Bench Press", "sets": 3, "reps": "5", "load_kg": 62.5}]},
         {"focus": "Pull", "exercises": [{"exercise_id": row["id"], "name": "Deadlift", "sets": 3, "reps": "5", "load_kg": 100},
                                          {"exercise_id": None, "name": "Plank", "sets": 3, "reps": "30s"},
                                          {"exercise_id": None, "name": "Curl", "sets": 3, "reps": "10"}]},
-    ], "routine_ids": [11, 12]}
+    ], "routine_ids": [push, pull]}
     await db.execute("INSERT INTO coach_plans(user_id, title, goal, days_per_week, plan_json, status) VALUES (1,'B','strength',2,?,'saved')",
                      (json.dumps(plan),))
     await db.commit()
     up = await home_story.next_up(db, 1)
-    assert up["name"] == "Pull" and up["routine_id"] == 12          # Deadlift never trained
+    assert up["name"] == "Pull" and up["routine_id"] == pull          # Deadlift never trained
     assert [l["name"] for l in up["main"]] == ["Deadlift", "Plank"] and len(up["more"]) == 1
 
 

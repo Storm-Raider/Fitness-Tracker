@@ -149,7 +149,7 @@ async def test_search_keeps_the_live_session_resume_card(client):
     page = (await client.get("/workouts?q=searchable", headers={"Accept": "text/html"})).text
     assert f'href="/workouts/{done}"' in page
     assert "Resume session" in page and 'onclick="startSession(this)"' not in page
-    assert f"_activeWorkoutId = {live}" in page
+    assert f'href="/workouts/{live}"' in page
 
 
 # Regression: ISSUE-009 — every 0 kg set after the first was a "new record"

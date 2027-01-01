@@ -18,6 +18,7 @@ from app.db import get_db, write_tx
 from app.routes import coach
 from app.routes.auth import get_current_user
 from app.utils import coach_budget, gemini, plan_setup, progression
+from app.utils.plan_routines import day_routines
 from app.utils.render import render
 from app.utils.coach_program import volume_note
 from app.utils.training_profile import build_profile
@@ -103,7 +104,6 @@ async def plan_page(
         newest_days = None             # the newest saved AI plan: where weight suggestions show
         for r in await c.fetchall():
             p = dict(r)
-            # Parse plan_json to get routine_ids (new plans have it; legacy plans don't)
             plan_data = {}
             try:
                 plan_data = _json.loads(p.pop("plan_json") or "{}")
@@ -112,15 +112,7 @@ async def plan_page(
 
             if newest_days is None and plan_data.get("days"):
                 newest_days = (p["id"], plan_data)
-            if "routine_ids" in plan_data:
-                p["routine_ids"] = plan_data["routine_ids"]
-            else:
-                # Legacy fallback: query routines matching "{title} · Day %"
-                async with conn.execute(
-                    "SELECT id FROM routines WHERE user_id=? AND name LIKE ? ORDER BY id",
-                    (uid, f"{p['title']} · Day %"),
-                ) as rc:
-                    p["routine_ids"] = [row["id"] for row in await rc.fetchall()]
+            p["routine_ids"] = await day_routines(conn, uid, p["title"], plan_data)
 
             coach_plans.append(p)
 

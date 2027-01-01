@@ -877,15 +877,15 @@
               aria-label="Delete {{ p.display_name }}">
         <i data-lucide="trash-2" style="width:16px;height:16px;pointer-events:none;"></i>
       </button>
-      {% if p.type == 'ai' and p.routine_ids %}
+      {% if p.type == 'ai' and p.routine_ids | select | list %}
       <div class="plan-day-chips">
         <span class="plan-chip-label">Start:</span>
-        {% for rid in p.routine_ids %}
+        {% for rid in p.routine_ids %}{% if rid %}
         <button class="plan-day-chip" onclick="startPlanDay({{ rid }}, this)">
           <i data-lucide="play" style="width:11px;height:11px;pointer-events:none;"></i>
           Day {{ loop.index }}
         </button>
-        {% endfor %}
+        {% endif %}{% endfor %}
       </div>
       {% endif %}
       {# Weight suggestions (app/utils/progression.py) on the newest saved plan #}
@@ -1538,24 +1538,7 @@ async function saveMesoPlan() {
 /* ══════════════════════════════════════════════════
    UNIFIED DELETE (for the shared saved-plans panel)
 ══════════════════════════════════════════════════ */
-async function startPlanDay(routineId, btn) {
-  btn.disabled = true;
-  btn.textContent = 'Starting…';
-  try {
-    const r = await fetch('/workouts', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({}),
-    });
-    if (!r.ok) throw new Error('Could not create session');
-    const data = await r.json();
-    window.location.href = `/workouts/${data.id}?routine=${routineId}`;
-  } catch (e) {
-    btn.disabled = false;
-    btn.innerHTML = '<i data-lucide="play" style="width:11px;height:11px;pointer-events:none;"></i> Day ' + btn.textContent.replace('Starting…','').trim();
-    alert('Could not start session. Try again.');
-  }
-}
+function startPlanDay(routineId, btn) { return beginSession(btn, {routine_id: routineId}); }
 
 async function deleteSavedPlan(btn) {
   const id   = btn.dataset.id;
