@@ -42,6 +42,12 @@ All notable changes to Zenkai are documented here.
 - **Charts no longer use blue, which is reserved for buttons and links.** Single-series charts (dashboard weekly volume, Analytics volume and trend lines, the exercise volume trend) use a new `--data` violet `#9085e9`. Exercise colours on the workout page were re-picked and pass colour-blind separation checks for neighbouring bars. On the dashboard, muscle bars now keep each muscle's colour (they were coloured by rank, so a muscle changed colour when its rank did, and second place was PR gold); the dashboard and the workout page's muscle map share one muscle palette: Chest is magenta, and Triceps and Forearms moved off green (Biceps, Triceps and Forearms were three near-identical greens, and Triceps' teal looked like the cyan used for things that are running). Strength levels on Analytics use one violet scale, brightest at Advanced, with Elite still gold. Plain numbers that were blue (session duration, finish-screen volume, plan sliders) are now text-coloured; the running session's side bar and a challenge's "today" counter are cyan, the colour for things that are running.
 
 ### Fixed
+- **Resume keeps the routine.** A session started from a routine, a plan day or Repeat now remembers it, so leaving and coming back no longer loses the exercise list, sets, reps and rest. A routine picked during a session is remembered too.
+- **Save as routine saves the whole plan.** Saved halfway through a session, it kept only the exercises done so far and dropped their sets, reps and rest. It now keeps every planned exercise, anything added, and the targets.
+- **A plan day's routine can't be deleted on its own.** Doing so left Home's Start button opening an empty session. Zenkai now says which plan it belongs to, and Home and Plan skip a day whose routine is already gone.
+- **Starting a second session always asks first,** from Routines, Plan and Home as well as Sessions.
+- **Built-in routines keep their identity when Zenkai restarts,** so supersets remembered for them last.
+- **A routine can't be renamed to a blank name.**
 - **The weekly goal can be changed or removed.** Home hid the button once a goal was set. It now says "Change weekly goal", with Remove next to Save.
 - **Routines are in the phone's More menu.** Only the desktop menu had them.
 - **A finished session lists each exercise once.** Going back to an exercise after another one used to split its sets into several groups.

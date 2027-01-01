@@ -84,6 +84,8 @@ async def test_a_pre_chat_database_upgrades_cleanly_and_keeps_its_rows():
         await conn.execute("ALTER TABLE sets DROP COLUMN is_warmup")
         await conn.execute("ALTER TABLE exercise_goals DROP COLUMN target_date")          # strength goals
         await conn.execute("DROP TABLE exercise_notes")                                # notes on an exercise
+        for col in ("routine_id", "repeat_of"):                                          # the plan a session follows
+            await conn.execute(f"ALTER TABLE workouts DROP COLUMN {col}")
         await conn.execute("DELETE FROM _schema_migrations WHERE idx >= ?", (first,))
         await conn.execute(
             "INSERT INTO coach_plans(id, user_id, title, goal, days_per_week, plan_json, status) "

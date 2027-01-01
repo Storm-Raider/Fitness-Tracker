@@ -8,6 +8,7 @@ from app.db import get_db, write_tx
 from app.routes.auth import get_current_user
 from app.utils import progression
 from app.utils.db_utils import require_owns
+from app.utils.plan_routines import plan_using
 from app.utils.render import templates
 
 router = APIRouter()
@@ -16,6 +17,7 @@ router = APIRouter()
 class RoutineIn(BaseModel):
     name: str
     exercise_ids: list[int]
+    targets_from: int | None = None   # a routine whose sets, reps and rest carry over
 
 
 class RoutinePatch(BaseModel):
@@ -85,6 +87,8 @@ async def patch_routine(
     uid = current_user["id"]
     await require_owns(conn, "routines", routine_id, uid)
     name = body.name.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Routine name cannot be empty")
     await conn.execute(
         "UPDATE routines SET name = ? WHERE id = ? AND user_id = ?",
         (name, routine_id, uid),
@@ -180,8 +184,10 @@ async def create_routine(
 
         for idx, ex_id in enumerate(body.exercise_ids):
             await conn.execute(
-                "INSERT INTO routine_exercises(routine_id, exercise_id, order_idx) VALUES (?,?,?)",
-                (routine_id, ex_id, idx),
+                "INSERT INTO routine_exercises(routine_id, exercise_id, order_idx, target_json) VALUES (?,?,?,"
+                "(SELECT re.target_json FROM routine_exercises re JOIN routines r ON r.id = re.routine_id "
+                " WHERE re.routine_id = ? AND re.exercise_id = ? AND (r.user_id = ? OR r.user_id IS NULL) LIMIT 1))",
+                (routine_id, ex_id, idx, body.targets_from, ex_id, current_user["id"]),
             )
 
     return JSONResponse({"id": routine_id}, status_code=201)
@@ -194,6 +200,10 @@ async def delete_routine(
     current_user=Depends(get_current_user),
 ):
     await require_owns(conn, "routines", routine_id, current_user["id"])
+    plan = await plan_using(conn, current_user["id"], routine_id)
+    if plan:
+        raise HTTPException(status_code=409, detail=f"This is a day of your plan “{plan}”. "
+                                                    "To remove it, delete the plan on the Plan page.")
     await conn.execute(
         "DELETE FROM routines WHERE id = ? AND user_id = ?",
         (routine_id, current_user["id"]),

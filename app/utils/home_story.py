@@ -4,7 +4,8 @@ strength_story: the lift whose estimated one-rep max rose most over the last
 12 weeks, with a straight-line projection to the next round target. A plain
 least-squares fit over each session's best e1RM; no model call.
 
-next_up: the next day of the newest saved coach plan, chosen as the day whose
+next_up: the next day of the newest saved coach plan, chosen among those
+whose routine still exists as the day whose
 exercises were trained longest ago (never trained comes first, then plan
 order), with its targets and any weight suggestion from progression.ready.
 
@@ -18,6 +19,8 @@ import math
 from datetime import date, timedelta
 
 import aiosqlite
+
+from app.utils.plan_routines import day_routines
 
 WINDOW_DAYS = 84            # 12 weeks
 MIN_SESSIONS = 4            # fewer points than this is not a trend
@@ -112,7 +115,7 @@ async def strength_story(conn: aiosqlite.Connection, uid: int, today: date | Non
 
 async def next_up(conn: aiosqlite.Connection, uid: int) -> dict | None:
     async with conn.execute(
-        """SELECT id, plan_json FROM coach_plans
+        """SELECT id, title, plan_json FROM coach_plans
            WHERE user_id = ? AND (status IS NULL OR status = 'saved')
            ORDER BY created_at DESC LIMIT 1""",
         (uid,),
@@ -125,8 +128,10 @@ async def next_up(conn: aiosqlite.Connection, uid: int) -> dict | None:
     except (ValueError, TypeError):
         return None
     days = plan.get("days") or []
-    routine_ids = plan.get("routine_ids") or []
-    if not days:
+    # Start opens the day's routine, so a day without one can't be next.
+    routine_ids = await day_routines(conn, uid, row["title"], plan)
+    startable = [i for i, rid in enumerate(routine_ids[:len(days)]) if rid]
+    if not startable:
         return None
 
     # When each exercise was last trained.
@@ -147,7 +152,7 @@ async def next_up(conn: aiosqlite.Connection, uid: int) -> dict | None:
         done = [x for x in done if x]
         return max(done) if done else ""        # "" sorts first: never trained
 
-    idx = min(range(len(days)), key=lambda i: (day_last(days[i]), i))
+    idx = min(startable, key=lambda i: (day_last(days[i]), i))
     day = days[idx]
 
     ready: dict[int, dict] = {}
@@ -170,7 +175,7 @@ async def next_up(conn: aiosqlite.Connection, uid: int) -> dict | None:
                       "load_kg": load, "step": step})
     return {
         "name": day.get("focus") or day.get("name") or f"Day {idx + 1}",
-        "routine_id": routine_ids[idx] if idx < len(routine_ids) else None,
+        "routine_id": routine_ids[idx],
         "main": lifts[:2],
         "more": lifts[2:],
     }
